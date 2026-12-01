@@ -1,7 +1,10 @@
-# AnnealBN-CE
+# Qardinal
 
-Research code for a planned submission to the [BTW 2027 Student Program](https://btw2027.gi.de/calls/student-program),
-extending a [master's thesis at the University of Passau](docs/Master%20Thesis.pdf).
+Research code for cardinality estimation with Bayesian networks.
+This branch extends the [University of Passau master's thesis](docs/Master%20Thesis.pdf),
+originally named AnnealBN-CE, for a planned submission to the
+[BTW 2027 Student Program](https://btw2027.gi.de/calls/student-program) under the name Qardinal.
+
 The experiments compare cardinality estimates from Bayesian networks learned
 with SA, SQA and QAOA, a tree baseline and PostgreSQL on fixed single-table workloads.
 
