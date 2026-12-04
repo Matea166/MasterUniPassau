@@ -49,10 +49,40 @@ and the random-structure check. TPC-DS uses the same fixed settings in both mode
 SA and SQA each use 5 trials × 500 reads. QAOA inherits the SA configurations
 unless overridden.
 
-The runners include QAOA. Its current parameter training uses local statevector
-Aer even when final sampling uses IBM. Market Basket and TPC-DS require 57 and
-100 qubits, making this local training impractical. Use the small smoke test
-below to check QAOA execution.
+The runners include QAOA, which uses IBM QPU measurements for both parameter
+training and final sampling by default. COBYLA runs classically and makes at most
+30 objective evaluations per trial, followed by one final sampling job. Each
+trial can therefore submit up to 31 IBM jobs; quick mode still includes QAOA
+trials. Use the small smoke test below first. Market Basket and TPC-DS require
+57 and 100 logical qubits; backend capacity and compiled circuit depth still
+limit hardware execution. Explicit `--qaoa-backend aer` is available for small
+local checks; 57- and 100-qubit statevector simulation is impractical.
+
+## End-to-end execution with IBM hardware
+
+Use the external key file and `.env` setup below, then start the regular app with
+its hardware override. It mounts the key as a Docker secret and forwards the IBM
+backend, instance and QAOA settings to the experiment runners:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.hardware.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.hardware.yml exec -T -e QUICK=1 app bash scripts/run_all.sh
+```
+
+This runs the complete pipeline, including classical baselines, database queries
+and cardinality estimation. Every QAOA objective evaluation and final sampling
+uses the IBM QPU; classical COBYLA updates the angles. No Aer fallback is used.
+The hardware override defaults to one QAOA trial per dataset, depth 1, at most
+30 evaluations, and 1,024 training/final shots. Set `QAOA_TRIALS`, `QAOA_READS`,
+`QAOA_REPS`, `QAOA_MAXITER`, `QAOA_SHOTS`, `QAOA_FINAL_SHOTS` and `QAOA_SEED` in
+`.env` as needed; these runtime settings override the dataset's QAOA defaults.
+SA/SQA budgets retain their configured values. One QAOA trial permits at most
+31 IBM jobs at the default evaluation budget. Recreate the app after changing
+`.env` settings.
+
+For the professor's **learning-only hardware tests**, use the separate
+[optional testing workflow](quantum_testing/README.md). It returns matrices and
+run metadata for local inference and is not called by the conference runners.
 
 ## IBM Quantum smoke test
 
@@ -127,11 +157,20 @@ is needed.
    docker compose -f docker-compose.quantum.yml run --build --rm quantum
    ```
 
-   This uses ten WetGrass rows and the Rain/WetGrass attributes. QAOA parameters
-   are optimized locally with noiseless Aer and COBYLA, followed by one IBM
-   hardware job for final sampling. Results, logs and a ZIP archive are saved
-   under `results/ibm/`. IBM QPU usage and total job time, including queue time,
-   are logged and saved when returned by IBM.
+   This uses ten WetGrass rows and the Rain/WetGrass attributes. Every objective
+   evaluation runs the circuit on the IBM QPU; classical COBYLA updates the angles.
+   Defaults are one QAOA layer and at most 30 evaluations, plus one final sampling
+   job (up to 31 IBM jobs per trial). Change `QAOA_REPS` and `QAOA_MAXITER` in
+   `.env`, or override them on the command line:
+
+   ```bash
+   docker compose -f docker-compose.quantum.yml run --build --rm quantum --depth 1 --maxiter 30
+   ```
+
+   `--depth` selects QAOA layers, not an exact physical gate depth. The compiled
+   gate depth is recorded in the results. Training never uses Aer in IBM mode.
+   Results, logs and a ZIP archive are saved under `results/ibm/`. All submitted
+   job IDs and available per-job QPU usage and timing are saved.
 
 Docker mounts the key file read-only at `/run/secrets/ibm_api_key` when the
 container runs. The key is not baked into the image. The original key file on

@@ -105,8 +105,18 @@ prepare_tpcds() {
 #   -> Chow-Liu + PostgreSQL baseline -> merged headline bar chart.
 # All final artefacts are copied to results/<EXPERIMENT>/ under stable names.
 run_ce_experiment() { # $1 = config file relative to repo root
+    # Explicit runtime QAOA settings take precedence over dataset defaults.
+    local qaoa_overrides=() qaoa_setting
+    for qaoa_setting in QAOA_BACKEND QAOA_TRIALS QAOA_READS QAOA_REPS QAOA_MAXITER QAOA_SHOTS QAOA_FINAL_SHOTS QAOA_SEED; do
+        if [ -n "${!qaoa_setting:-}" ]; then
+            qaoa_overrides+=("$qaoa_setting=${!qaoa_setting}")
+        fi
+    done
     # shellcheck source=/dev/null
     source "$REPO_ROOT/$1"
+    for qaoa_setting in "${qaoa_overrides[@]}"; do
+        export "$qaoa_setting"
+    done
 
     local exp_dir="$RESULTS_ROOT/$EXPERIMENT"
     local log_dir="$exp_dir/logs"

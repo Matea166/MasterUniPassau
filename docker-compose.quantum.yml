@@ -9,6 +9,10 @@ services:
       PYTHONPATH: /workspace:/workspace/bnsl-qa:/workspace/bnsl
       IBM_BACKEND: ${IBM_BACKEND:-}
       IBM_INSTANCE: ${IBM_INSTANCE:-}
+      QAOA_REPS: ${QAOA_REPS:-1}
+      QAOA_MAXITER: ${QAOA_MAXITER:-30}
+      QAOA_SHOTS: ${QAOA_SHOTS:-1024}
+      QAOA_FINAL_SHOTS: ${QAOA_FINAL_SHOTS:-1024}
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
     volumes:

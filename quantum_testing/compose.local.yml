@@ -1,0 +1,15 @@
+# Offline preparation and local inference only. No credentials or DB required.
+services:
+  local:
+    build:
+      context: ..
+      dockerfile: docker/app/Dockerfile
+    working_dir: /workspace
+    entrypoint: ["python", "quantum_testing/run.py"]
+    environment:
+      PYTHONPATH: /workspace:/workspace/bnsl-qa:/workspace/bnsl
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    network_mode: none
+    volumes:
+      - ../results/quantum_testing:/workspace/results/quantum_testing

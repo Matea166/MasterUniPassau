@@ -49,8 +49,7 @@ def write_result(path, result):
     path.write_text(json.dumps(result, indent=2) + "\n")
 
 
-def sample_ibm(circuit, backend_name, shots, seed, on_submit,
-               api_key_file=None, instance=None):
+def prepare_ibm(circuit, backend_name, seed, api_key_file=None, instance=None):
     from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
     from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2
 
@@ -72,10 +71,15 @@ def sample_ibm(circuit, backend_name, shots, seed, on_submit,
                                       seed_transpiler=seed)
     isa_qc = pm.run(circuit)
     sampler = SamplerV2(mode=backend)
-    job = sampler.run([isa_qc], shots=shots)
-    metadata = {"backend": backend.name, "job_id": job.job_id(),
+    metadata = {"backend": backend.name,
                 "compiled_qubits": isa_qc.num_qubits, "depth": isa_qc.depth(),
                 "two_qubit_gates": sum(item.operation.num_qubits == 2 for item in isa_qc.data)}
+    return isa_qc, sampler, metadata
+
+
+def sample_ibm(circuit, sampler, shots, backend_info, on_submit=None):
+    job = sampler.run([circuit], shots=shots)
+    metadata = dict(backend_info, job_id=job.job_id(), shots=shots)
     if on_submit:
         on_submit(metadata)
     result = job.result()
@@ -106,65 +110,81 @@ def sample_ibm(circuit, backend_name, shots, seed, on_submit,
     return counts, metadata
 
 
-def solve(Q, reps=1, shots=1024, maxiter=None, seed=42,
+def solve(Q, reps=1, shots=1024, maxiter=30, seed=42,
           sample_validator=None, ibm_backend=None, on_submit=None, final_shots=None,
           ibm_api_key_file=None, ibm_instance=None):
-    from qiskit import transpile
-    from qiskit_aer import AerSimulator
-    from qiskit_aer.primitives import SamplerV2
     from scipy.optimize import minimize
 
     Q = np.asarray(Q, dtype=float)
     final_shots = shots if final_shots is None else final_shots
+    maxiter = 30 if maxiter is None else maxiter
     if min(reps, shots, final_shots) < 1:
         raise ValueError("Repetitions and shots must be positive.")
-    if maxiter is not None and maxiter < 2 * reps + 2:
+    if maxiter < 2 * reps + 2:
         raise ValueError("COBYLA needs at least 2 * reps + 2 evaluations.")
     circuit, angles, scale, offset = build_circuit(Q, reps)
-    noise_settings = {"model": "none"}
-    training = "ideal Aer simulation"
-    backend_options = {"method": "statevector"}
-    simulator = AerSimulator(**backend_options)
-    compiled = transpile(circuit, simulator, optimization_level=1, seed_transpiler=seed)
-    sampler = SamplerV2(default_shots=shots, seed=seed,
-                        options={"backend_options": backend_options})
-    history = []
-    best = {"value": float("inf"), "angles": None}
+    noise_settings = None if ibm_backend else {"model": "none"}
+    training = "IBM QPU sampling" if ibm_backend else "ideal Aer simulation"
     started = perf_counter()
+    if ibm_backend:
+        compiled, sampler, backend_info = prepare_ibm(
+            circuit, ibm_backend, seed, api_key_file=ibm_api_key_file, instance=ibm_instance)
+    else:
+        # Aer is an explicit local testing mode; IBM execution never enters here.
+        from qiskit import transpile
+        from qiskit_aer import AerSimulator
+        from qiskit_aer.primitives import SamplerV2
+
+        backend_options = {"method": "statevector"}
+        simulator = AerSimulator(**backend_options)
+        compiled = transpile(circuit, simulator, optimization_level=1, seed_transpiler=seed)
+        sampler = SamplerV2(default_shots=shots, seed=seed,
+                            options={"backend_options": backend_options})
+        backend_info = {"backend": "aer_simulator_statevector", "depth": compiled.depth(),
+                        "two_qubit_gates": sum(item.operation.num_qubits == 2 for item in compiled.data)}
+    history = []
+    jobs = []
+    best = {"value": float("inf"), "angles": None}
+    fraction = (np.arange(reps) + 0.5) / reps
+    initial = np.concatenate([fraction, -(1 - fraction)])
+
+    def measure(values, shot_count, phase):
+        bound = compiled.assign_parameters(dict(zip(angles, values)))
+        if not ibm_backend:
+            return sampler.run([bound], shots=shot_count).result()[0].data.meas.get_counts()
+        evaluation = len(history) + 1 if phase == "training" else None
+
+        def submitted(metadata):
+            jobs.append(dict(metadata, phase=phase, evaluation=evaluation, status="submitted"))
+            if on_submit:
+                on_submit({"execution": jobs[-1], "jobs": jobs,
+                           "angles": values.tolist(),
+                           "parameter_order": [parameter.name for parameter in angles],
+                           "initialization": "linear_ramp", "initial_angles": initial.tolist(),
+                           "seed": seed, "reps": reps, "shots_per_evaluation": shots,
+                           "max_evaluations": maxiter, "max_ibm_jobs": maxiter + 1,
+                           "training_shots": shots * len(history), "final_shots": final_shots,
+                           "history": history, "parameter_training": training,
+                           "aer_noise": noise_settings})
+
+        counts, metadata = sample_ibm(bound, sampler, shot_count, backend_info, submitted)
+        jobs[-1].update(metadata, status="completed")
+        return counts
 
     def objective(values):
-        bound = compiled.assign_parameters(dict(zip(angles, values)))
-        counts = sampler.run([bound], shots=shots).result()[0].data.meas.get_counts()
+        counts = measure(values, shots, "training")
         energy = sum(count * float((bits := sample_bits(key, len(Q))) @ Q @ bits)
                      for key, count in counts.items()) / sum(counts.values())
-        history.append({"mean_energy": energy, "angles": values.tolist()})
+        history.append({"mean_energy": energy, "angles": values.tolist(),
+                        **({"job_id": jobs[-1]["job_id"]} if ibm_backend else {})})
         if energy < best["value"]:
             best.update(value=energy, angles=values.copy())
         return (energy - offset) / scale
 
-    fraction = (np.arange(reps) + 0.5) / reps
-    initial = np.concatenate([fraction, -(1 - fraction)])
-    options = {"maxiter": maxiter} if maxiter is not None else {}
-    optimization = minimize(objective, initial, method="COBYLA", options=options)
-    bound = compiled.assign_parameters(dict(zip(angles, best["angles"])))
+    optimization = minimize(objective, initial, method="COBYLA", options={"maxiter": maxiter})
     training_seconds = perf_counter() - started
-    backend_info = {"backend": "aer_simulator_statevector", "depth": bound.depth(),
-                    "two_qubit_gates": sum(item.operation.num_qubits == 2 for item in bound.data)}
-    if ibm_backend:
-        logical = circuit.assign_parameters(dict(zip(angles, best["angles"])))
-        def submitted(job):
-            if on_submit:
-                on_submit({"execution": job, "angles": best["angles"].tolist(),
-                           "parameter_order": [parameter.name for parameter in angles],
-                           "initialization": "linear_ramp", "initial_angles": initial.tolist(),
-                           "seed": seed, "reps": reps, "shots_per_evaluation": shots,
-                           "training_shots": shots * len(history), "final_shots": final_shots,
-                           "history": history, "parameter_training": training,
-                           "aer_noise": noise_settings})
-        counts, backend_info = sample_ibm(logical, ibm_backend, final_shots, seed, submitted,
-                                          api_key_file=ibm_api_key_file, instance=ibm_instance)
-    else:
-        counts = sampler.run([bound], shots=final_shots).result()[0].data.meas.get_counts()
+    counts = measure(best["angles"], final_shots, "final")
+    execution = dict(jobs[-1]) if ibm_backend else backend_info
     candidates = []
     for bitstring, count in counts.items():
         bits = sample_bits(bitstring, len(Q))
@@ -174,11 +194,13 @@ def solve(Q, reps=1, shots=1024, maxiter=None, seed=42,
     rejected = selected if violations else None
     if violations:
         selected = None
-    packages = ["qiskit", "qiskit-aer", "numpy", "scipy"]
-    if ibm_backend:
-        packages.append("qiskit-ibm-runtime")
+    packages = ["qiskit", "numpy", "scipy",
+                "qiskit-ibm-runtime" if ibm_backend else "qiskit-aer"]
     return {"status": "completed" if selected else "no_valid_graph", "method": "QAOA",
-            "parameter_training": training, "aer_noise": noise_settings, "execution": backend_info,
+            "parameter_training": training, "aer_noise": noise_settings, "execution": execution,
+            "jobs": jobs, "max_ibm_jobs": maxiter + 1 if ibm_backend else 0,
+            "qpu_seconds": sum(job.get("qpu_seconds", 0) for job in jobs)
+                           if any("qpu_seconds" in job for job in jobs) else None,
             "qubits": len(Q), "reps": reps, "shots_per_evaluation": shots,
             "training_shots": shots * len(history), "final_shots": sum(counts.values()),
             "seed": seed, "max_evaluations": maxiter,
@@ -204,12 +226,21 @@ def main(args):
 
     examples, n, states, name, _ = getData(args.dataset)
     width = n * (n - 1) + 2 * n + n * (n - 1) // 2
-    noise_settings = {"model": "none"}
+    ibm = args.qaoa_backend == "ibm"
+    maxiter = getattr(args, "maxiter", None)
+    maxiter = 30 if maxiter is None else maxiter
+    if min(args.reps, args.shots, args.shots if args.final_shots is None else args.final_shots) < 1:
+        raise ValueError("Repetitions and shots must be positive.")
+    if maxiter < 2 * args.reps + 2:
+        raise ValueError("COBYLA needs at least 2 * reps + 2 evaluations.")
+    noise_settings = None if ibm else {"model": "none"}
     plan = {"dataset": name, "attributes": n, "qubits": width,
-            "statevector_gib": 16 * 2 ** width / 1024 ** 3,
+            "statevector_gib": None if ibm else 16 * 2 ** width / 1024 ** 3,
+            "reps": args.reps, "max_evaluations": maxiter,
+            "max_ibm_jobs": maxiter + 1 if ibm else 0,
             "shots_per_evaluation": args.shots,
             "final_shots": args.shots if args.final_shots is None else args.final_shots,
-            "parameter_training": "ideal Aer simulation",
+            "parameter_training": "IBM QPU sampling" if ibm else "ideal Aer simulation",
             "aer_noise": noise_settings, "backend": args.qaoa_backend}
     if args.qaoa_backend == "ibm":
         plan["ibm_backend"] = args.ibm_backend or "auto"
@@ -233,7 +264,7 @@ def main(args):
         write_result(output, dict(metadata, status="submitted", **job))
         print(f"IBM job submitted: {job['execution']['job_id']}", flush=True)
 
-    result = solve(Q, reps=args.reps, shots=args.shots, maxiter=getattr(args, "maxiter", None),
+    result = solve(Q, reps=args.reps, shots=args.shots, maxiter=maxiter,
                    seed=args.seed,
                    sample_validator=lambda bits: sample_violations(bits, indices, n),
                    ibm_backend=(args.ibm_backend or "auto") if args.qaoa_backend == "ibm" else None,

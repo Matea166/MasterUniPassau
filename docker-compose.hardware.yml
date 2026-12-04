@@ -1,0 +1,22 @@
+# IBM hardware settings for the regular end-to-end app.
+# docker compose -f docker-compose.yml -f docker-compose.hardware.yml up -d --build
+services:
+  app:
+    environment:
+      QAOA_BACKEND: ibm
+      QAOA_REPS: ${QAOA_REPS:-1}
+      QAOA_MAXITER: ${QAOA_MAXITER:-30}
+      QAOA_TRIALS: ${QAOA_TRIALS:-1}
+      QAOA_READS: ${QAOA_READS:-1024}
+      QAOA_SHOTS: ${QAOA_SHOTS:-1024}
+      QAOA_FINAL_SHOTS: ${QAOA_FINAL_SHOTS:-1024}
+      QAOA_SEED: ${QAOA_SEED:-42}
+      IBM_BACKEND: ${IBM_BACKEND:-}
+      IBM_INSTANCE: ${IBM_INSTANCE:-}
+      IBM_API_KEY_FILE: /run/secrets/ibm_api_key
+    secrets:
+      - ibm_api_key
+
+secrets:
+  ibm_api_key:
+    file: ${IBM_API_KEY_FILE:?Set IBM_API_KEY_FILE to a key file outside the repository}

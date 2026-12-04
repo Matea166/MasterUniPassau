@@ -1,0 +1,22 @@
+# Optional testing only. Start from the repository root with --env-file .env.
+services:
+  learn:
+    build:
+      context: ..
+      dockerfile: docker/app/Dockerfile
+    working_dir: /workspace
+    entrypoint: ["python", "quantum_testing/run.py", "learn"]
+    environment:
+      PYTHONPATH: /workspace:/workspace/bnsl-qa:/workspace/bnsl
+      IBM_BACKEND: ${IBM_BACKEND:-}
+      IBM_INSTANCE: ${IBM_INSTANCE:-}
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    volumes:
+      - ../results/quantum_testing:/workspace/results/quantum_testing
+    secrets:
+      - ibm_api_key
+
+secrets:
+  ibm_api_key:
+    file: ${IBM_API_KEY_FILE:?Set IBM_API_KEY_FILE to an external API-key file}

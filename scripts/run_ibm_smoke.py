@@ -51,12 +51,23 @@ def main():
     parser.add_argument("--scenario", choices=["wetgrass-10", "wetgrass-100"], default="wetgrass-10",
                         help="WetGrass: 10 rows/two variables or 100 rows/four variables")
     parser.add_argument("--qaoa-backend", choices=["aer", "ibm"], default="ibm")
+    parser.add_argument("--reps", "--depth", dest="reps", type=int,
+                        default=int(os.environ.get("QAOA_REPS", "1")), help="number of QAOA layers p")
+    parser.add_argument("--maxiter", type=int, default=int(os.environ.get("QAOA_MAXITER", "30")),
+                        help="maximum objective evaluations (default: 30)")
+    parser.add_argument("--shots", type=int, default=int(os.environ.get("QAOA_SHOTS", "1024")))
+    parser.add_argument("--final-shots", type=int,
+                        default=int(os.environ["QAOA_FINAL_SHOTS"]) if os.environ.get("QAOA_FINAL_SHOTS") else None)
     parser.add_argument("--ibm-backend", default=os.environ.get("IBM_BACKEND"))
     parser.add_argument("--ibm-instance", default=os.environ.get("IBM_INSTANCE"))
     secret = Path("/run/secrets/ibm_api_key")
     parser.add_argument("--ibm-api-key-file", type=Path, default=secret if secret.is_file() else None)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "results/ibm")
     args = parser.parse_args()
+    if min(args.reps, args.shots, args.final_shots if args.final_shots is not None else args.shots) < 1:
+        parser.error("Repetitions and shots must be positive.")
+    if args.maxiter < 2 * args.reps + 2:
+        parser.error("COBYLA needs at least 2 * reps + 2 evaluations.")
     ibm = args.qaoa_backend == "ibm"
     output = args.output_dir.resolve() / f"smoke_{time_ns()}"
     output.mkdir(parents=True)
@@ -65,10 +76,12 @@ def main():
     manifest = {"status": "running", "scenario": args.scenario,
                 "started_at_utc": datetime.now(timezone.utc).isoformat(),
                 "qaoa_backend": args.qaoa_backend, "ibm_backend": (args.ibm_backend or "auto") if ibm else None,
-                "reps": 1, "optimizer": "COBYLA", "initialization": "linear_ramp",
-                "shots_per_evaluation": 1024,
-                "final_shots": 4096 if args.scenario == "wetgrass-100" else 1024, "seed": 42,
-                "aer_noise": "none", "max_ibm_jobs": 1 if ibm else 0,
+                "reps": args.reps, "max_evaluations": args.maxiter, "optimizer": "COBYLA", "initialization": "linear_ramp",
+                "shots_per_evaluation": args.shots,
+                "final_shots": args.final_shots if args.final_shots is not None else (
+                    4096 if args.scenario == "wetgrass-100" else args.shots), "seed": 42,
+                "parameter_training": "IBM QPU sampling" if ibm else "ideal Aer simulation",
+                "aer_noise": None if ibm else "none", "max_ibm_jobs": args.maxiter + 1 if ibm else 0,
                 "python": platform.python_version()}
     token = ""
     print(f"Running {args.qaoa_backend} smoke test. Results: {output}", flush=True)
@@ -91,7 +104,7 @@ def main():
             qaoa_solver.write_result(output / "run.json", manifest)
             qaoa_solver.main(SimpleNamespace(
                 dataset=str(dataset), reps=manifest["reps"], shots=manifest["shots_per_evaluation"],
-                final_shots=manifest["final_shots"],
+                final_shots=manifest["final_shots"], maxiter=args.maxiter,
                 seed=42, qaoa_backend=args.qaoa_backend,
                 ibm_backend=args.ibm_backend if ibm else None,
                 ibm_instance=args.ibm_instance if ibm else None,

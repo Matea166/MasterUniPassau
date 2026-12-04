@@ -94,12 +94,12 @@ if [ "$mode" = "Run solver now" ]; then
             solver_args=(--shots "${QAOA_SHOTS:-$reads}" --reps "${QAOA_REPS:-1}"
                          --final-shots "${QAOA_FINAL_SHOTS:-${QAOA_SHOTS:-$reads}}"
                          --seed "$(( ${QAOA_SEED:-42} + i - 1 ))"
-                         --qaoa-backend "${QAOA_BACKEND:-aer}"
+                         --qaoa-backend "${QAOA_BACKEND:-ibm}"
                          --qaoa-output "$qaoa_output/trial_${i}.json")
             if [ -n "${QAOA_MAXITER:-}" ]; then
                 solver_args+=(--maxiter "$QAOA_MAXITER")
             fi
-            if [ "${QAOA_BACKEND:-aer}" = "ibm" ]; then
+            if [ "${QAOA_BACKEND:-ibm}" = "ibm" ]; then
                 [ -z "${IBM_BACKEND:-}" ] || solver_args+=(--ibm-backend "$IBM_BACKEND")
                 [ -z "${IBM_INSTANCE:-}" ] || solver_args+=(--ibm-instance "$IBM_INSTANCE")
                 [ -z "${IBM_API_KEY_FILE:-}" ] || solver_args+=(--ibm-api-key-file "$IBM_API_KEY_FILE")

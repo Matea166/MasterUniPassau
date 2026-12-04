@@ -63,69 +63,105 @@ Basket experiment first to include its SA/SQA rows in the comparison report.
 
 ### QAOA
 
-QAOA uses the shared structure-learning QUBO. Noiseless local Aer and COBYLA
-optimize circuit parameters from random initial angles. Final measurements use
-Aer by default, or one IBM hardware job per trial with `--qaoa-backend ibm`.
+QAOA uses the shared structure-learning QUBO. The default IBM mode runs every
+objective evaluation and the final sampling circuit on the selected IBM QPU.
+Classical COBYLA proposes the next angles from the measured mean QUBO energy.
+The parameterized circuit is compiled once and reused throughout each trial.
+IBM mode does not create an Aer simulator or train parameters locally.
 
-After dataset preparation, inspect the required qubits and statevector memory:
-
-```bash
-docker compose exec -T -w /workspace/bnsl-qa app python -m bnslqa solve qa-datasets/WetGrass.txt QAOA --dry-run
-```
-
-`--dry-run` stops before optimization, authentication or job submission.
-For a small local run without IBM credentials:
+After dataset preparation, preview a run without authentication or submission:
 
 ```bash
-docker compose run --build --rm --no-deps app python scripts/run_ibm_smoke.py --qaoa-backend aer
+docker compose exec -T -w /workspace/bnsl-qa app python -m bnslqa solve qa-datasets/WetGrass.txt QAOA --depth 1 --maxiter 30 --dry-run
 ```
 
-For the actual 100-row WetGrass dataset and all four variables:
+The preview includes logical qubits, QAOA layers, shots, evaluation budget and
+maximum IBM jobs. Local statevector memory is reported only for Aer mode.
+
+Direct CLI defaults are IBM execution, one layer, at most 30 objective evaluations,
+1,024 shots per evaluation, the same number of final shots, and transpiler seed 42.
+QAOA starts from linear-ramp angles; for one layer these are gamma=0.5 and beta=-0.5.
+Use `--depth` (alias `--reps`) to set the number of QAOA layers p and `--maxiter`
+to cap objective evaluations. COBYLA requires at least `2 * p + 2` evaluations.
+Physical gate depth depends on the problem and hardware connectivity; the compiled
+depth and two-qubit gate count are recorded rather than fixed by `--depth`.
+
+One trial uses at most `maxiter` IBM training jobs plus one final sampling job.
+Thus `--maxiter 30` permits at most 31 jobs, not 30 complete independent trials.
+COBYLA can stop early. Jobs use `SamplerV2` in job mode and may queue separately.
+No explicit IBM execution-time limit is supplied. Hardware measurements are noisy;
+a transpiler seed does not make QPU results deterministic. Standalone solver JSON
+results go under `results/qaoa/`, with all submitted job IDs and measured energies.
+
+For small local checks, choose Aer explicitly. Both training and final measurements
+then use the local simulator:
 
 ```bash
-docker compose run --build --rm --no-deps app python scripts/run_ibm_smoke.py --qaoa-backend aer --scenario wetgrass-100
+docker compose run --build --rm --no-deps app python scripts/run_ibm_smoke.py --qaoa-backend aer --depth 1 --maxiter 30
 ```
 
-This case uses the same expected-value generator as the WetGrass 100 experiment
-and requires 26 qubits.
-The default smoke case keeps its 10 expected-value rows and two variables.
-Both cases use linear-ramp initialization, one layer, COBYLA and 1,024 training
-shots per evaluation. WetGrass 100 uses 4,096 final shots; the default smoke case
-uses 1,024 final shots.
+The default smoke case has ten expected-value WetGrass rows and two variables
+(seven qubits). Use `--scenario wetgrass-100` for the actual four-variable,
+100-row generation (26 qubits). The latter uses 4,096 final shots unless overridden;
+the small case uses the training shot count. Both accept `--shots`, `--final-shots`,
+`--depth` and `--maxiter`.
 
-Direct CLI defaults are one layer, 1,024 training shots per evaluation, the same
-number of final shots, and seed 42. QAOA starts from linear-ramp angles; for one
-layer these are gamma=0.5 and beta=-0.5. COBYLA uses SciPy's default evaluation budget.
-Override these with `--reps`, `--shots`, `--final-shots`, `--seed` and `--maxiter`.
-Standalone solver JSON results go under `results/qaoa/`.
+Four, six and eight attributes require 26, 57 and 100 qubits. IBM mode avoids local
+statevector memory, but still needs a sufficiently large backend and feasible
+compiled circuits. Aer mode requires 1 GiB for a 26-qubit statevector alone;
+57- and 100-qubit statevectors are impractical locally.
 
-The experiment runners include SA, SQA and QAOA. WetGrass 100 uses 30 QAOA trials,
-one layer, 1,024 training shots and 4,096 final shots. Other datasets inherit the SA
-configuration grid by default. Set both `QAOA_TRIALS` and `QAOA_READS` to override it.
-For QAOA, reads supply the training and final shot counts unless overridden by
-`QAOA_SHOTS` and `QAOA_FINAL_SHOTS`. Other overrides are `QAOA_REPS`,
-`QAOA_MAXITER`, `QAOA_BACKEND` and `QAOA_SEED`. Trial seeds start at 42 and
-increase by one; `QAOA_SEED` changes the starting seed.
+The experiment runners include SA, SQA and QAOA. QAOA defaults to IBM, one layer
+and 30 objective evaluations per trial. WetGrass 100 uses 30 QAOA trials, 1,024
+training shots and 4,096 final shots; that is up to 930 IBM jobs. Without the hardware override, other datasets
+inherit the SA configuration grid unless overridden. These trial counts are
+separate from the optimizer evaluation budget. `QUICK=1` reduces the grid but
+still includes QAOA. Set both `QAOA_TRIALS` and `QAOA_READS` to override inherited
+budgets. Explicit nonempty runtime QAOA settings take precedence over dataset defaults. For QAOA,
+reads supply training and final shots unless `QAOA_SHOTS` or `QAOA_FINAL_SHOTS`
+override them. Further environment options are `QAOA_REPS`, `QAOA_MAXITER`,
+`QAOA_BACKEND` and `QAOA_SEED`. Trial seeds start at 42 and increase by one.
+For the complete pipeline, use `docker-compose.hardware.yml` with the regular
+Compose file as shown below. It mounts the IBM key and forwards the settings to
+the regular experiment container.
 
-Four, six and eight attributes require 26, 57 and 100 qubits. The 26-qubit
-statevector alone needs 1 GiB; 57- and 100-qubit statevectors are impractical
-locally. IBM sampling still requires local Aer training in the current code.
-There is no fixed qubit cap; Aer applies its memory checks.
+### Full pipeline on IBM hardware
+
+After the credential setup in the README:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.hardware.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.hardware.yml exec -T -e QUICK=1 app bash scripts/run_all.sh
+```
+
+The override fixes `QAOA_BACKEND=ibm`, mounts the external key at
+`/run/secrets/ibm_api_key`, and forwards `IBM_BACKEND` and `IBM_INSTANCE`.
+QAOA defaults here are one independent trial per dataset, depth 1, at most
+30 evaluations, 1,024 shots per evaluation and 1,024 final shots. Change these
+using the `QAOA_*` settings in `.env`, then recreate the app. The override supplies
+both `QAOA_TRIALS` and `QAOA_READS`, so QAOA does not inherit the SA sweep.
+SA/SQA budgets and the scoring calculations are unchanged. Dataset preparation,
+QUBO construction, compilation and COBYLA updates remain classical; all QAOA
+circuit measurements use the IBM QPU. No simulator fallback is used.
+
+For a single dataset, replace `scripts/run_all.sh` with its script, such as
+`scripts/run_nhanes.sh`, after dataset preparation. For learning-only handoff
+without any database or cardinality evaluation, see
+[`quantum_testing/README.md`](../quantum_testing/README.md).
 
 ### IBM smoke test
 
 Follow the [credential setup](../README.md#ibm-quantum-smoke-test), then run:
 
 ```bash
-docker compose -f docker-compose.quantum.yml run --build --rm quantum
+docker compose -f docker-compose.quantum.yml run --build --rm quantum --depth 1 --maxiter 30
 ```
 
-The default smoke test uses 10 expected-value WetGrass rows, projected onto Rain and
-WetGrass. The QUBO determines the seven-qubit circuit. It uses one layer,
-1,024 training shots per evaluation, 1,024 final shots, seed 42 and COBYLA's
-default budget. Final sampling submits one IBM job through `SamplerV2` in job
-mode. No explicit IBM execution-time limit is supplied. Leave `IBM_BACKEND`
-empty for the least-busy suitable backend, or supply its name.
+The dedicated service also reads `QAOA_REPS`, `QAOA_MAXITER`, `QAOA_SHOTS` and
+`QAOA_FINAL_SHOTS` from `.env`; command-line options take precedence. Defaults are
+one layer, at most 30 evaluations, 1,024 training shots and 1,024 final shots.
+Leave `IBM_BACKEND` empty for the least-busy suitable backend, or supply its name.
+The QPU performs all circuit measurements throughout optimization and final sampling.
 
 Each run writes a folder and ZIP under `results/ibm/`:
 
@@ -136,8 +172,11 @@ Each run writes a folder and ZIP under `results/ibm/`:
 | `result.json` | Angles, measurements, selected graph and IBM job details when available |
 | `run.log` | Solver output and errors |
 
-IBM QPU usage and total job time from creation to completion are logged and
-saved when available. Total time includes queue time. Failures also produce an
+Per-job IBM QPU usage and time from creation to completion are logged and
+saved when available. Job time includes queue time. `jobs` records training and
+final submissions; `history` links measured energies to training job IDs. The
+top-level `qpu_seconds` sums returned usage values and can be partial if some
+jobs do not return metrics. Failures also produce an
 archive; `result.json` may be absent if execution failed before results were
 written. Credentials are excluded. IBM hardware execution has not been tested.
 

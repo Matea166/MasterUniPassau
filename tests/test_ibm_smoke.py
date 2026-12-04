@@ -41,6 +41,14 @@ class IbmSmokeTests(unittest.TestCase):
             self.assertNotIn(self.secret.encode(), data)
         return code, files
 
+    @staticmethod
+    def fixed_ibm_counts(counts):
+        def sample(circuit, sampler, shots, info, submitted):
+            metadata = {"backend": "local-test", "job_id": "mock-job"}
+            submitted(metadata)
+            return counts, metadata
+        return sample
+
     def test_ideal_aer_exports_real_results(self):
         with patch("qiskit_ibm_runtime.QiskitRuntimeService") as service:
             code, files = self.run_smoke(["--qaoa-backend", "aer"])
@@ -52,7 +60,8 @@ class IbmSmokeTests(unittest.TestCase):
         self.assertEqual(manifest["qubits"], len(result["variable_order"]))
         self.assertEqual(result["optimizer"], "COBYLA")
         self.assertGreater(result["evaluations"], 0)
-        self.assertIsNone(result["max_evaluations"])
+        self.assertEqual(result["max_evaluations"], 30)
+        self.assertLessEqual(result["evaluations"], 30)
         self.assertEqual(result["training_shots"], 1024 * result["evaluations"])
         self.assertEqual(sum(result["counts"].values()), 1024)
         self.assertEqual(result["parameter_training"], "ideal Aer simulation")
@@ -78,6 +87,72 @@ class IbmSmokeTests(unittest.TestCase):
                 self.assertEqual(result["initialization"], "linear_ramp")
                 self.assertEqual(result["initial_angles"], initial)
 
+    def test_qpu_measurements_drive_optimization_with_configurable_layers_and_budget(self):
+        backend = GenericBackendV2(1, basis_gates=["id", "rz", "sx", "x"], seed=42)
+        with patch("qiskit_ibm_runtime.QiskitRuntimeService") as service, \
+             patch("qiskit_ibm_runtime.SamplerV2") as sampler, \
+             patch("qiskit_aer.AerSimulator", side_effect=AssertionError("IBM must not use Aer")), \
+             patch("qiskit_aer.primitives.SamplerV2", side_effect=AssertionError("IBM must not use Aer")):
+            service.return_value.backend.return_value = backend
+            jobs = []
+
+            def run(circuits, shots):
+                from unittest.mock import MagicMock
+                index = len(jobs)
+                job = MagicMock()
+                job.job_id.return_value = f"job-{index}"
+                # Q=[[2]]: first mean is 2, all later means are 0.5.
+                counts = {"1": shots} if index == 0 else {"0": 3 * shots // 4, "1": shots // 4}
+                job.result.return_value = [SimpleNamespace(data=SimpleNamespace(
+                    meas=SimpleNamespace(get_counts=lambda: counts)))]
+                job.metrics.return_value = {}
+                job.usage.return_value = 0.25
+                jobs.append(job)
+                return job
+
+            sampler.return_value.run.side_effect = run
+            result = smoke.qaoa_solver.solve([[2.0]], reps=2, shots=64, final_shots=128,
+                                             maxiter=8, ibm_backend=backend.name)
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["reps"], 2)
+        self.assertEqual(result["max_evaluations"], 8)
+        self.assertLessEqual(result["evaluations"], 8)
+        self.assertEqual(result["history"][0]["mean_energy"], 2.0)
+        self.assertEqual(result["training_mean_energy"], 0.5)
+        self.assertEqual(result["angles"], result["history"][1]["angles"])
+        self.assertEqual(result["best_bits"], [0])
+        self.assertEqual(result["best_energy"], 0)
+        self.assertEqual(result["final_shots"], 128)
+        self.assertEqual(result["training_shots"], 64 * result["evaluations"])
+        self.assertEqual(result["qpu_seconds"], 0.25 * len(jobs))
+        self.assertEqual([j["job_id"] for j in result["jobs"]],
+                         [f"job-{i}" for i in range(len(jobs))])
+        self.assertEqual(result["initial_angles"], [0.25, 0.75, -0.75, -0.25])
+
+    def test_qpu_failure_preserves_completed_evaluations_and_pending_job(self):
+        backend = GenericBackendV2(1, basis_gates=["id", "rz", "sx", "x"], seed=42)
+        checkpoints = []
+        with patch("qiskit_ibm_runtime.QiskitRuntimeService") as service, \
+             patch("qiskit_ibm_runtime.SamplerV2") as sampler:
+            from unittest.mock import MagicMock
+            service.return_value.backend.return_value = backend
+            completed = MagicMock()
+            completed.job_id.return_value = "completed-job"
+            completed.result.return_value = [SimpleNamespace(data=SimpleNamespace(
+                meas=SimpleNamespace(get_counts=lambda: {"0": 64})))]
+            completed.metrics.return_value = {}
+            failed = MagicMock()
+            failed.job_id.return_value = "pending-job"
+            failed.result.side_effect = RuntimeError("retrieval failed")
+            sampler.return_value.run.side_effect = [completed, failed]
+            with self.assertRaisesRegex(RuntimeError, "retrieval failed"):
+                smoke.qaoa_solver.solve([[1.0]], shots=64, maxiter=4, ibm_backend=backend.name,
+                    on_submit=lambda data: checkpoints.append(json.loads(json.dumps(data))))
+        last = checkpoints[-1]
+        self.assertEqual([job["job_id"] for job in last["jobs"]], ["completed-job", "pending-job"])
+        self.assertEqual([job["status"] for job in last["jobs"]], ["completed", "submitted"])
+        self.assertEqual(last["history"][0]["mean_energy"], 0)
+
     def test_qaoa_cli_rejects_removed_noise_option(self):
         run = subprocess.run(
             [sys.executable, "-m", "bnslqa", "solve", "unused", "QAOA",
@@ -98,8 +173,12 @@ class IbmSmokeTests(unittest.TestCase):
                   "".join(map(str, valid[::-1])): 1023}
         program = (
             "from bnslqa.solvers import qaoa_solver\n"
-            "qaoa_solver.sample_ibm = lambda *args, **kwargs: "
-            + repr((counts, {"backend": "local-test"})) + "\n"
+            "qaoa_solver.prepare_ibm = lambda circuit, *a, **k: (circuit, None, {})\n"
+            "def sample(circuit, sampler, shots, info, submitted):\n"
+            " metadata = {'backend':'local-test', 'job_id':'mock-job'}\n"
+            " submitted(metadata)\n"
+            " return " + repr(counts) + ", metadata\n"
+            "qaoa_solver.sample_ibm = sample\n"
             "from bnslqa.__main__ import main\n"
             "main()\n"
         )
@@ -148,8 +227,6 @@ class IbmSmokeTests(unittest.TestCase):
                     samples = dimod.SampleSet.from_samples(dict(zip(indices, bits)),
                                                           dimod.BINARY, energy=[energy])
                     counts = {"".join(map(str, bits[::-1])): 64}
-                    aer_result = [SimpleNamespace(data=SimpleNamespace(
-                        meas=SimpleNamespace(get_counts=lambda: counts)))]
                     output = self.root / f"{solver}_{name}.json"
                     storage = self.root / "tests/tests_anneal.csv"
                     storage.parent.mkdir(exist_ok=True)
@@ -163,12 +240,13 @@ class IbmSmokeTests(unittest.TestCase):
                         os.chdir(self.root)
                         with patch.object(sys, "argv", argv), \
                              patch.object(annealing_solver, "getSampler") as sampler, \
-                             patch.object(smoke.qaoa_solver, "sample_ibm", return_value=(counts, {})), \
-                             patch("qiskit_aer.primitives.SamplerV2") as aer, \
+                             patch.object(smoke.qaoa_solver, "prepare_ibm",
+                                          side_effect=lambda circuit, *a, **k: (circuit, None, {})), \
+                             patch.object(smoke.qaoa_solver, "sample_ibm",
+                                          side_effect=self.fixed_ibm_counts(counts)), \
                              redirect_stdout(io.StringIO()) as console, \
                              patch("sys.stderr", new_callable=io.StringIO) as errors:
                             sampler.return_value.sample_qubo.return_value = samples
-                            aer.return_value.run.return_value.result.return_value = aer_result
                             try:
                                 main()
                             except SystemExit as error:
@@ -197,9 +275,10 @@ class IbmSmokeTests(unittest.TestCase):
                             self.assertIn(cause, " ".join(result["constraint_violations"]))
 
     def test_smoke_preserves_failed_run_without_a_valid_graph(self):
-        with patch.object(smoke.qaoa_solver, "sample_ibm", return_value=(
-            {"0000011": 1024}, {"backend": "local-test"}
-        )):
+        with patch.object(smoke.qaoa_solver, "prepare_ibm",
+                          side_effect=lambda circuit, *a, **k: (circuit, None, {})), \
+             patch.object(smoke.qaoa_solver, "sample_ibm",
+                          side_effect=self.fixed_ibm_counts({"0000011": 1024})):
             code, files = self.run_smoke([])
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(files["run.json"])["status"], "failed")
@@ -211,7 +290,9 @@ class IbmSmokeTests(unittest.TestCase):
                   invalid_timestamps=False):
         backend = GenericBackendV2(7, basis_gates=["id", "rz", "sx", "x", "cx"], seed=42)
         with patch("qiskit_ibm_runtime.QiskitRuntimeService") as service, \
-             patch("qiskit_ibm_runtime.SamplerV2") as sampler:
+             patch("qiskit_ibm_runtime.SamplerV2") as sampler, \
+             patch("qiskit_aer.AerSimulator", side_effect=AssertionError("IBM must not use Aer")), \
+             patch("qiskit_aer.primitives.SamplerV2", side_effect=AssertionError("IBM must not use Aer")):
             service.return_value.backend.return_value = backend
             service.return_value.least_busy.return_value = backend
             job = sampler.return_value.run.return_value
@@ -237,7 +318,8 @@ class IbmSmokeTests(unittest.TestCase):
             self.assertEqual(service.call_args.kwargs,
                              {"channel": "ibm_quantum_platform", "token": self.secret, "instance": "test-instance"})
             service.save_account.assert_not_called()
-            sampler.return_value.run.assert_called_once()
+            expected_calls = 1 if fail else json.loads(files["result.json"])["evaluations"] + 1
+            self.assertEqual(sampler.return_value.run.call_count, expected_calls)
             self.assertEqual(sampler.return_value.run.call_args.kwargs["shots"], 1024)
             if automatic:
                 service.return_value.least_busy.assert_called_once_with(
@@ -248,6 +330,15 @@ class IbmSmokeTests(unittest.TestCase):
         self.assertEqual(code, 1 if fail else 0)
         self.assertEqual(manifest["status"], "failed" if fail else "completed")
         if not fail:
+            self.assertEqual(result["parameter_training"], "IBM QPU sampling")
+            self.assertIsNone(result["aer_noise"])
+            self.assertLessEqual(result["evaluations"], 30)
+            self.assertGreater(result["evaluations"], 0)
+            self.assertEqual(len(result["jobs"]), result["evaluations"] + 1)
+            self.assertEqual([j["phase"] for j in result["jobs"]],
+                             ["training"] * result["evaluations"] + ["final"])
+            self.assertTrue(all(j["status"] == "completed" for j in result["jobs"]))
+            self.assertEqual(manifest["max_ibm_jobs"], 31)
             self.assertEqual(result["adjacency_matrix"], [[0, 1], [0, 0]])
             matrix_lines = files["run.log"].decode().split("Solution adjacency matrix:\n", 1)[1].splitlines()[:2]
             self.assertEqual([json.loads(line) for line in matrix_lines], result["adjacency_matrix"])
@@ -265,9 +356,11 @@ class IbmSmokeTests(unittest.TestCase):
             self.assertEqual(result["execution"]["timestamps_status"], "invalid")
         if fail:
             self.assertEqual(result["status"], "submitted")
+            self.assertEqual(result["jobs"][0]["phase"], "training")
+            self.assertEqual(result["jobs"][0]["job_id"], "local-test-job")
             self.assertIn("[REDACTED]", manifest["error"])
 
-    def test_ibm_key_file_and_single_job_budget(self):
+    def test_ibm_key_file_and_qpu_training_budget(self):
         self.check_ibm()
 
     def test_ibm_selects_a_suitable_backend(self):
@@ -285,7 +378,9 @@ class IbmSmokeTests(unittest.TestCase):
     def test_ibm_uses_saved_account(self):
         backend = GenericBackendV2(7, basis_gates=["id", "rz", "sx", "x", "cx"], seed=42)
         with patch("qiskit_ibm_runtime.QiskitRuntimeService") as service, \
-             patch("qiskit_ibm_runtime.SamplerV2") as sampler:
+             patch("qiskit_ibm_runtime.SamplerV2") as sampler, \
+             patch("qiskit_aer.AerSimulator", side_effect=AssertionError("IBM must not use Aer")), \
+             patch("qiskit_aer.primitives.SamplerV2", side_effect=AssertionError("IBM must not use Aer")):
             service.return_value.least_busy.return_value = backend
             job = sampler.return_value.run.return_value
             job.job_id.return_value = "local-test-job"
