@@ -1,0 +1,21 @@
+Successfully generated 100 rows based on the textbook templates!
+Saved to: /workspace/datasets/prepared/.market_basket_100_5l2ew76y/new/dataset.csv
+
+First 5 rows of the generated dataset:
+   Beer  Bread  Cola  Diapers  Eggs  Milk
+0     1      1     0        1     0     1
+1     0      1     1        1     0     1
+2     1      0     1        1     0     1
+3     0      1     1        1     0     1
+4     0      1     1        1     0     1
+
+Frequency of each item in the 100 rows:
+Beer       0.63
+Bread      0.84
+Cola       0.35
+Diapers    0.82
+Eggs       0.21
+Milk       0.79
+dtype: float64
+Loaded 100 rows from /workspace/datasets/prepared/.market_basket_100_5l2ew76y/new/dataset.csv
+Success! Formatted data saved to /workspace/datasets/prepared/.market_basket_100_5l2ew76y/new/solver_input.txt

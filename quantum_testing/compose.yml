@@ -14,6 +14,7 @@ services:
       OPENBLAS_NUM_THREADS: "1"
     volumes:
       - ../results/quantum_testing:/workspace/results/quantum_testing
+      - ../datasets/prepared:/workspace/datasets/prepared
     secrets:
       - ibm_api_key
 

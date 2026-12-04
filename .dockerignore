@@ -47,3 +47,11 @@ output_bn/
 graphs/
 bnsl/graphs/
 bnsl/combined_results_*
+
+# Frozen inputs are mounted from the host, never baked as a stale cache.
+datasets/prepared/
+bnsl-qa/qa-datasets/*.txt
+bnsl/datasets/data/WetGrass_variance_zero.csv
+bnsl/datasets/data/WetGrass_10000.csv
+bnsl/datasets/data/DataMining_MarketBasket_100.csv
+bnsl/datasets/data/DataMining_MarketBasket_10000.csv

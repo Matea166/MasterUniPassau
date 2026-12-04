@@ -139,6 +139,7 @@ class PipelineTests(unittest.TestCase):
                     'touch "$MERGE_OUTPUT_DIR/combined_results_fixture.png"\n')
                 driver = ('source "$REPO_ROOT/scripts/lib.sh"\n'
                           'ensure_database() { :; }\n'
+                          'prepare_inputs() { :; }\n'
                           'import_csv_into_db() { echo import >> "$REPO_ROOT/preparation"; }\n'
                           'prepare_tpcds() { echo tpcds >> "$REPO_ROOT/preparation"; }\n'
                           'run_ce_experiment "config/$DATASET.env"\n')

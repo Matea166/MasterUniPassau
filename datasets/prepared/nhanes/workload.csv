@@ -1,0 +1,21 @@
+query_id,sql,reason
+Q01,SELECT * FROM nhanes_data WHERE DIQ010 = 2;,Most common response.
+Q02,SELECT * FROM nhanes_data WHERE BMXBMI >= 30.0 AND DIQ010 = 1;,Rare response with BMI of 30 or more.
+Q03,SELECT * FROM nhanes_data WHERE age_group = 'Senior' AND BMXBMI >= 30.0 AND DIQ010 = 1;,Senior subgroup of Q02.
+Q04,SELECT * FROM nhanes_data WHERE age_group = 'Adult' AND BMXBMI >= 18.5 AND BMXBMI < 25.0 AND DIQ010 = 2;,Common age/BMI/response combination.
+Q05,SELECT * FROM nhanes_data WHERE age_group = 'Adult' AND BMXBMI >= 25.0 AND BMXBMI < 30.0 AND DIQ010 = 1;,Rare response in overweight adults.
+Q06,SELECT * FROM nhanes_data WHERE age_group = 'Senior' AND RIAGENDR = 1 AND BMXBMI >= 25.0 AND BMXBMI < 30.0 AND DIQ010 = 2;,All four modeled attributes.
+Q07,SELECT * FROM nhanes_data WHERE DIQ010 = 1;,Rarest response.
+Q08,SELECT * FROM nhanes_data WHERE DIQ010 = 3;,Third response category.
+Q09,SELECT * FROM nhanes_data WHERE age_group = 'Senior' AND DIQ010 = 1;,Senior subgroup of Q07.
+Q10,SELECT * FROM nhanes_data WHERE age_group = 'Adult' AND DIQ010 = 1;,Q09 with adults.
+Q11,SELECT * FROM nhanes_data WHERE age_group = 'Senior' AND DIQ010 = 2;,Q09 with the common response.
+Q12,SELECT * FROM nhanes_data WHERE age_group = 'Adult' AND BMXBMI >= 30.0 AND DIQ010 = 1;,Q03 with adults.
+Q13,SELECT * FROM nhanes_data WHERE age_group = 'Adult' AND BMXBMI >= 30.0 AND DIQ010 = 2;,Q12 with the common response.
+Q14,SELECT * FROM nhanes_data WHERE age_group = 'Adult' AND BMXBMI >= 30.0 AND DIQ010 = 3;,Q12 with the third response.
+Q15,SELECT * FROM nhanes_data WHERE age_group = 'Senior' AND BMXBMI >= 25.0 AND BMXBMI < 30.0 AND DIQ010 = 2;,Q06 without gender.
+Q16,SELECT * FROM nhanes_data WHERE BMXBMI >= 0 AND BMXBMI < 18.5;,Underweight group.
+Q17,SELECT * FROM nhanes_data WHERE age_group = 'Senior' AND BMXBMI >= 0 AND BMXBMI < 18.5;,Rare underweight senior group.
+Q18,SELECT * FROM nhanes_data WHERE age_group = 'Senior' AND RIAGENDR = 1;,Nearly independent age and gender.
+Q19,SELECT * FROM nhanes_data WHERE age_group = 'Senior' AND RIAGENDR = 2;,Q18 with the other gender.
+Q20,SELECT * FROM nhanes_data WHERE age_group = 'Senior' AND RIAGENDR = 1 AND DIQ010 = 1;,Rare response added to Q18.

@@ -203,6 +203,13 @@ with fixed settings; NHANES and TPC-DS CSVs are included. No dataset download is
 needed for a normal run. The TPC-DS experiment uses a research sample and custom
 queries; it is not an official TPC-DS benchmark result.
 
+Both annealing and QAOA reuse inputs from `datasets/prepared/<dataset-id>/`.
+Missing bundles are prepared once with the existing generators/converters;
+existing bundles are verified and reused. The CSV, solver TXT, encoding, workload
+and SHA-256 manifest persist outside Docker containers. The regular pipeline
+stages those same bytes for learning, probability fitting and database import.
+See [prepare once and share with the professor](datasets/README.md).
+
 Open `results/index.html` after a run. It contains estimates, clamped q-error
 summaries and comparison charts, with CSV downloads. Logs and per-structure
 estimates are stored under `results/<experiment>/`.

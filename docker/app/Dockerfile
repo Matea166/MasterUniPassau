@@ -26,8 +26,8 @@ RUN python -m pip install --upgrade pip setuptools wheel \
     && pip check
 
 # Bake the project sources into the image so a running experiment cannot be
-# affected by files on the host. Only /workspace/results is mounted back out
-# at run time (see docker-compose.yml). After editing sources, rebuild with
+# affected by source edits on the host. Results and frozen input bundles are
+# mounted back out at run time (see docker-compose.yml). After editing sources, rebuild with
 # `docker compose build`.
 COPY . /workspace
 

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "created_at_utc": "2026-12-04T22:44:09.332838+00:00",
+  "encoding_sources_sha256": {
+    "bnsl/datasets/grouping_tpcds.py": "7ab06165d0c7f592813d1eda013eb0b58ece472db04c0f7206d49d1a70afda67"
+  },
+  "data": {
+    "experiment": "tpcds_store_sales",
+    "family": "tpcds_store_sales",
+    "csv_name": "TPCDS_store_sales_10000",
+    "columns": [
+      "ss_quantity",
+      "ss_sales_price",
+      "ss_coupon_amt",
+      "ss_net_profit",
+      "ss_wholesale_cost",
+      "ss_net_paid",
+      "ss_list_price",
+      "ss_store_sk"
+    ],
+    "states": [
+      5,
+      5,
+      4,
+      4,
+      5,
+      4,
+      4,
+      7
+    ],
+    "rows": 10000,
+    "qubits": 100,
+    "matrix_convention": "row = parent, column = child; 1 means parent -> child",
+    "files_sha256": {
+      "dataset.csv": "7ebdf25665af7067638bda256d6800c6ca54eda8efae2e3cbe688abce5a37d38",
+      "solver_input.txt": "5e8650298afec6840a8eca6cc3919221c54582060b4c46236bc923975e3bc38d",
+      "workload.csv": "9f4db4b401304aeb8db62205828483a1b61bcdbec2a83c1a41ec28c54a86bbe1",
+      "encoding.json": "aa98a56d66f8f9bab24e836973c69dd0e4d9487151a38aa8e1a5e66d28a23078"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "created_at_utc": "2026-12-04T22:44:08.235334+00:00",
+  "encoding_sources_sha256": {},
+  "data": {
+    "experiment": "market_basket_10000",
+    "family": "market_basket",
+    "csv_name": "DataMining_MarketBasket_10000",
+    "columns": [
+      "Beer",
+      "Bread",
+      "Cola",
+      "Diapers",
+      "Eggs",
+      "Milk"
+    ],
+    "states": [
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "rows": 10000,
+    "qubits": 57,
+    "matrix_convention": "row = parent, column = child; 1 means parent -> child",
+    "files_sha256": {
+      "dataset.csv": "26bd1b7fd7e3e74999716d8482bddc9abcac001524b80b3d4484a1dae8384ad5",
+      "solver_input.txt": "3cac667de83f35e204a8e165174c52a0482ffa502f2222f03599e836879023bd",
+      "workload.csv": "b3321da1956eb23df5de5a1bdef7c3245ad178171a623ee4c9bdb1fb9ec9818c",
+      "encoding.json": "99fe5289deeee4dd0eb0d9a43ac6f1a6646b13a0d245f6ebefe76bbd8b97fdb6"
+    }
+  }
+}

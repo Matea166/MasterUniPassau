@@ -31,3 +31,15 @@ bnsl/graphs/
 bnsl/combined_results_*
 .DS_Store
 .idea/
+
+# Frozen inputs are versioned; runtime locks/staging directories are not.
+datasets/prepared/.*
+!datasets/prepared/.gitkeep
+!datasets/prepared/*/preparation.log
+
+# Legacy pipeline paths now receive copies of the frozen synthetic inputs.
+bnsl/datasets/data/WetGrass_variance_zero.csv
+bnsl/datasets/data/WetGrass_10000.csv
+bnsl/datasets/data/DataMining_MarketBasket_100.csv
+bnsl/datasets/data/DataMining_MarketBasket_10000.csv
+bnsl-qa/qa-datasets/*.txt

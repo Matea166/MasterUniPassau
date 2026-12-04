@@ -1,0 +1,56 @@
+{
+  "columns": [
+    "age_group",
+    "BMXBMI",
+    "RIAGENDR",
+    "DIQ010"
+  ],
+  "state_counts": [
+    2,
+    4,
+    2,
+    3
+  ],
+  "variables": {
+    "age_group": {
+      "state_values": {
+        "0": "Adult",
+        "1": "Senior"
+      }
+    },
+    "RIAGENDR": {
+      "state_values": {
+        "0": 1.0,
+        "1": 2.0
+      }
+    },
+    "DIQ010": {
+      "state_values": {
+        "0": 1.0,
+        "1": 2.0,
+        "2": 3.0
+      }
+    },
+    "BMXBMI": {
+      "interval": "left inclusive, right exclusive",
+      "groups": {
+        "0": [
+          0,
+          18.5
+        ],
+        "1": [
+          18.5,
+          25.0
+        ],
+        "2": [
+          25.0,
+          30.0
+        ],
+        "3": [
+          30.0,
+          150.0
+        ]
+      }
+    }
+  }
+}

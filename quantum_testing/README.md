@@ -25,6 +25,15 @@ trials**. All optimization measurements and final sampling use the QPU.
 
 The `learn` command documented below retains ordinary job mode for one dataset.
 
+## Shared frozen inputs
+
+This workflow and `reproduce_all` both use `datasets/prepared/<dataset-id>/`.
+The original preparation code runs only when a bundle is missing. Existing
+bundles are checksum-verified and copied into the run folder; they are never
+silently regenerated. Copy this directory to the professor's clone, or send
+an already prepared session with its saved QUBOs and snapshots. See
+[prepared dataset instructions](../datasets/README.md).
+
 ## Preview without credentials or hardware
 
 Run from the repository root. These commands build the existing app image but
@@ -48,7 +57,7 @@ Supported datasets:
 | `market_basket_100`, `market_basket_10000` | 6 | 57 |
 | `tpcds_store_sales` | 8 | 100 |
 
-Preparation calls the same scripts as the regular pipeline: the WetGrass
+On first preparation, the shared input manager calls the existing scripts: the WetGrass
 expected-value generator and CSV converter, the fixed-seed Market Basket generator
 and `Market_Basket_synthetic_data_gen.py`, `Nhanes_csv_to_txt.py`, and
 `Tpcds_csv_to_txt.py`. NHANES accepts optional `CSV_FILENAME`, `OUTPUT_FILE`, and

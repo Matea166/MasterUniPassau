@@ -1,0 +1,56 @@
+{
+  "columns": [
+    "Beer",
+    "Bread",
+    "Cola",
+    "Diapers",
+    "Eggs",
+    "Milk"
+  ],
+  "state_counts": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+  ],
+  "variables": {
+    "Beer": {
+      "state_values": {
+        "0": 0,
+        "1": 1
+      }
+    },
+    "Bread": {
+      "state_values": {
+        "0": 0,
+        "1": 1
+      }
+    },
+    "Cola": {
+      "state_values": {
+        "0": 0,
+        "1": 1
+      }
+    },
+    "Diapers": {
+      "state_values": {
+        "0": 0,
+        "1": 1
+      }
+    },
+    "Eggs": {
+      "state_values": {
+        "0": 0,
+        "1": 1
+      }
+    },
+    "Milk": {
+      "state_values": {
+        "0": 0,
+        "1": 1
+      }
+    }
+  }
+}

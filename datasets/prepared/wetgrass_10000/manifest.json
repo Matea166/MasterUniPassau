@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "created_at_utc": "2026-12-04T22:44:06.461429+00:00",
+  "encoding_sources_sha256": {
+    "bnsl-qa/problems/WetGrass.json": "460111051cba3a2ba43f33ec4a8a78e3fa3000634b906ddc66511ec889cf40f1"
+  },
+  "data": {
+    "experiment": "wetgrass_10000",
+    "family": "wetgrass",
+    "csv_name": "WetGrass_10000",
+    "columns": [
+      "cloud",
+      "sprinkler",
+      "rain",
+      "wetgrass"
+    ],
+    "states": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "rows": 10000,
+    "qubits": 26,
+    "matrix_convention": "row = parent, column = child; 1 means parent -> child",
+    "files_sha256": {
+      "dataset.csv": "0a760acf4c8bcca4148e94a69ae80b7a9c6d3e11ae4f9c51a29f0ffbea91ce1f",
+      "solver_input.txt": "a84a81d327eb7b8358ad0819aa01a46c1ae53e9f6bfb1f8e37f96f6331f03c2f",
+      "workload.csv": "c15f96c3792b8eff15eac7256caeb00091ecd1e0ff653f3ee769755bcacfef36",
+      "encoding.json": "e6b7f982f38a77d9bbe4d028db644d9f13c56c20bcfc1744693fd0f76883e281"
+    }
+  }
+}

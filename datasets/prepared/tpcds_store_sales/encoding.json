@@ -1,0 +1,200 @@
+{
+  "columns": [
+    "ss_quantity",
+    "ss_sales_price",
+    "ss_coupon_amt",
+    "ss_net_profit",
+    "ss_wholesale_cost",
+    "ss_net_paid",
+    "ss_list_price",
+    "ss_store_sk"
+  ],
+  "state_counts": [
+    5,
+    5,
+    4,
+    4,
+    5,
+    4,
+    4,
+    7
+  ],
+  "variables": {
+    "ss_quantity": {
+      "scale": 1,
+      "interval": "inclusive scaled-integer bounds",
+      "groups": {
+        "0": [
+          1,
+          25
+        ],
+        "1": [
+          26,
+          50
+        ],
+        "2": [
+          51,
+          75
+        ],
+        "3": [
+          76,
+          100
+        ]
+      },
+      "missing_state": 4
+    },
+    "ss_sales_price": {
+      "scale": 100,
+      "interval": "inclusive scaled-integer bounds",
+      "groups": {
+        "0": [
+          0,
+          2499
+        ],
+        "1": [
+          2500,
+          4999
+        ],
+        "2": [
+          5000,
+          9999
+        ],
+        "3": [
+          10000,
+          "inf"
+        ]
+      },
+      "missing_state": 4
+    },
+    "ss_coupon_amt": {
+      "scale": 100,
+      "interval": "inclusive scaled-integer bounds",
+      "groups": {
+        "0": [
+          0,
+          0
+        ],
+        "1": [
+          1,
+          99999
+        ],
+        "2": [
+          100000,
+          "inf"
+        ]
+      },
+      "missing_state": 3
+    },
+    "ss_net_profit": {
+      "scale": 100,
+      "interval": "inclusive scaled-integer bounds",
+      "groups": {
+        "0": [
+          "-inf",
+          -1
+        ],
+        "1": [
+          0,
+          99999
+        ],
+        "2": [
+          100000,
+          "inf"
+        ]
+      },
+      "missing_state": 3
+    },
+    "ss_wholesale_cost": {
+      "scale": 100,
+      "interval": "inclusive scaled-integer bounds",
+      "groups": {
+        "0": [
+          0,
+          2499
+        ],
+        "1": [
+          2500,
+          4999
+        ],
+        "2": [
+          5000,
+          7499
+        ],
+        "3": [
+          7500,
+          "inf"
+        ]
+      },
+      "missing_state": 4
+    },
+    "ss_net_paid": {
+      "scale": 100,
+      "interval": "inclusive scaled-integer bounds",
+      "groups": {
+        "0": [
+          0,
+          99999
+        ],
+        "1": [
+          100000,
+          299999
+        ],
+        "2": [
+          300000,
+          "inf"
+        ]
+      },
+      "missing_state": 3
+    },
+    "ss_list_price": {
+      "scale": 100,
+      "interval": "inclusive scaled-integer bounds",
+      "groups": {
+        "0": [
+          0,
+          4999
+        ],
+        "1": [
+          5000,
+          9999
+        ],
+        "2": [
+          10000,
+          "inf"
+        ]
+      },
+      "missing_state": 3
+    },
+    "ss_store_sk": {
+      "scale": 1,
+      "interval": "inclusive scaled-integer bounds",
+      "groups": {
+        "0": [
+          1,
+          1
+        ],
+        "1": [
+          2,
+          2
+        ],
+        "2": [
+          4,
+          4
+        ],
+        "3": [
+          7,
+          7
+        ],
+        "4": [
+          8,
+          8
+        ],
+        "5": [
+          10,
+          10
+        ]
+      },
+      "missing_state": 6
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "created_at_utc": "2026-12-04T22:44:08.723695+00:00",
+  "encoding_sources_sha256": {
+    "bnsl/datasets/grouping_nhanes.py": "9731273dd6e9a25a5a0d057979ce38161f4d0fdaf05b64d0b13727b256d1ac5f"
+  },
+  "data": {
+    "experiment": "nhanes",
+    "family": "nhanes",
+    "csv_name": "NHANES_age_prediction",
+    "columns": [
+      "age_group",
+      "BMXBMI",
+      "RIAGENDR",
+      "DIQ010"
+    ],
+    "states": [
+      2,
+      4,
+      2,
+      3
+    ],
+    "rows": 2278,
+    "qubits": 26,
+    "matrix_convention": "row = parent, column = child; 1 means parent -> child",
+    "files_sha256": {
+      "dataset.csv": "a5e588ef5d015349b2656b2905cd2ac9603381643e188a5587a58cf5f972354d",
+      "solver_input.txt": "9fede0ea177a3f63efd788e599b5d44abf3d32221c0574138d40ba14b6e272a4",
+      "workload.csv": "fc36102dc186580f3b3fdadb3c58759ddc7d53eca47071bccc8177797ad9ceb1",
+      "encoding.json": "0620865adab5d32ebf09c0f5ee795162107eae25de2cedb5fc4694a1d5fb25c7"
+    }
+  }
+}

@@ -3,6 +3,8 @@ from contextlib import redirect_stdout, redirect_stderr
 import csv
 import io
 import json
+import os
+import shutil
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -19,6 +21,9 @@ class QuantumHandoffTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+        cache = patch.dict(os.environ, PREPARED_DATASETS_DIR=str(self.root / 'prepared'))
+        cache.start()
+        self.addCleanup(cache.stop)
         self.args = SimpleNamespace(dataset='nhanes', output_dir=self.root / 'runs',
             trials=2, depth=1, maxiter=4, shots=32, final_shots=64, seed=42,
             ibm_backend='test-hardware', ibm_instance=None, ibm_api_key_file=None, dry_run=False)
@@ -329,6 +334,52 @@ class QuantumHandoffTests(unittest.TestCase):
                 self.assertEqual(info['states'],states)
                 self.assertTrue((folder/'dataset.csv').is_file())
                 self.assertTrue((folder/'solver_input.txt').is_file())
+
+
+    def test_frozen_inputs_are_shared_with_pipeline_and_corruption_stops_reuse(self):
+        from bnsl.datasets import prepared
+
+        hardware = self.root / 'hardware'
+        hardware.mkdir()
+        info = workflow.prepare_dataset('wetgrass_100', hardware)
+        cache = self.root / 'prepared/wetgrass_100'
+        original_manifest = (cache / 'manifest.json').read_bytes()
+        expected_csv = (hardware / 'dataset.csv').read_bytes()
+        expected_txt = (hardware / 'solver_input.txt').read_bytes()
+
+        # The regular pipeline stages the same inputs at its established paths.
+        pipeline = self.root / 'pipeline'
+        for name in ['config/wetgrass_100.env', 'bnsl-qa/problems/WetGrass.json', 'workloads/wetgrass.csv']:
+            target = pipeline / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(workflow.ROOT / name, target)
+        with patch.object(prepared, 'ROOT', pipeline):
+            prepared.install_dataset('wetgrass_100')
+        pipeline_csv = pipeline / 'bnsl/datasets/data/WetGrass_variance_zero.csv'
+        pipeline_txt = pipeline / 'bnsl-qa/qa-datasets/WetGrass.txt'
+        self.assertEqual(pipeline_csv.read_bytes(), expected_csv)
+        self.assertEqual(pipeline_txt.read_bytes(), expected_txt)
+
+        second = self.root / 'second_hardware'
+        second.mkdir()
+        second_info = workflow.prepare_dataset('wetgrass_100', second)
+        self.assertEqual(second_info, info)
+        self.assertEqual((second / 'dataset.csv').read_bytes(), expected_csv)
+        self.assertEqual((second / 'solver_input.txt').read_bytes(), expected_txt)
+        self.assertEqual((cache / 'manifest.json').read_bytes(), original_manifest)
+
+        # Corruption must stop both consumers before either writes new inputs.
+        (cache / 'dataset.csv').write_bytes(expected_csv + b'changed')
+        rejected = self.root / 'rejected'
+        rejected.mkdir()
+        with self.assertRaisesRegex(ValueError, 'checksum mismatch.*dataset.csv'):
+            workflow.prepare_dataset('wetgrass_100', rejected)
+        with patch.object(prepared, 'ROOT', pipeline), self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+            prepared.install_dataset('wetgrass_100')
+        self.assertEqual(list(rejected.iterdir()), [])
+        self.assertEqual(pipeline_csv.read_bytes(), expected_csv)
+        self.assertEqual(pipeline_txt.read_bytes(), expected_txt)
+        self.assertEqual((cache / 'manifest.json').read_bytes(), original_manifest)
 
 
 if __name__ == '__main__':

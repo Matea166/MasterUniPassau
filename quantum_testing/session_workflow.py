@@ -84,6 +84,7 @@ def prepare_plan(path, output_dir):
                             max_ibm_jobs=config['trials'] * (config['maxiter'] + 1),
                             source_sha256={str(p.relative_to(ROOT)): digest(p) for p in [
                                 *sorted((ROOT / 'bnsl-qa/bnslqa').rglob('*.py')),
+                                ROOT / 'bnsl/datasets/prepared.py',
                                 ROOT / 'quantum_testing/workflow.py', ROOT / 'quantum_testing/run_reports.py',
                                 ROOT / 'bnsl/datasets/grouping_nhanes.py', ROOT / 'bnsl/datasets/grouping_tpcds.py',
                                 Path(__file__).resolve()]},
@@ -128,6 +129,9 @@ def read_prepared(output):
         manifest = json.loads((folder / 'run.json').read_text())
         if manifest['status'] != 'prepared' or manifest['trial_results']:
             raise ValueError('Experiment has already started; refusing automatic resubmission.')
+        frozen_hash = manifest['data'].get('prepared_manifest_sha256')
+        if frozen_hash and digest(folder / 'prepared_manifest.json') != frozen_hash:
+            raise ValueError('Prepared input manifest checksum mismatch.')
         for name, checksum in manifest['data']['files_sha256'].items():
             if Path(name).name != name or digest(folder / name) != checksum:
                 raise ValueError(f'Dataset/workload checksum mismatch: {name}')

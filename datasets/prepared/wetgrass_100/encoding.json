@@ -1,0 +1,40 @@
+{
+  "columns": [
+    "cloud",
+    "sprinkler",
+    "rain",
+    "wetgrass"
+  ],
+  "state_counts": [
+    2,
+    2,
+    2,
+    2
+  ],
+  "variables": {
+    "cloud": {
+      "state_values": {
+        "0": "t",
+        "1": "f"
+      }
+    },
+    "sprinkler": {
+      "state_values": {
+        "0": "on",
+        "1": "off"
+      }
+    },
+    "rain": {
+      "state_values": {
+        "0": "t",
+        "1": "f"
+      }
+    },
+    "wetgrass": {
+      "state_values": {
+        "0": "t",
+        "1": "f"
+      }
+    }
+  }
+}

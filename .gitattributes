@@ -9,3 +9,9 @@ Dockerfile text eol=lf
 *.py text eol=lf
 # Windows batch files require CRLF
 *.bat text eol=crlf
+# Frozen-input hashes must survive Windows/macOS/Linux checkouts byte-for-byte.
+# Generated files retain original whitespace as part of their recorded hashes.
+datasets/prepared/** -text -whitespace
+workloads/*.csv -text
+bnsl/datasets/data/*.csv -text
+bnsl-qa/problems/WetGrass.json -text

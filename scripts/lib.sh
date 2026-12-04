@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared helpers for the reproduction scripts (scripts/*.sh). Everything here
 # runs inside the app container, with the repository baked at /workspace and
-# only /workspace/results shared with the host.
+# results and frozen input bundles shared with the host.
 
 set -euo pipefail
 
@@ -85,9 +85,12 @@ build_config_pairs() {
     done
 }
 
+prepare_inputs() {
+    python3 "$REPO_ROOT/scripts/prepare_inputs.py" "$@"
+}
+
 prepare_tpcds() {
-    python3 "$REPO_ROOT/bnsl/datasets/gen_sample_csv_tpcds.py" --check
-    (cd "$REPO_ROOT/bnsl-qa" && python3 Tpcds_csv_to_txt.py)
+    prepare_inputs --dataset tpcds_store_sales --install
     ensure_database "$DB_NAME"
     psql_db "$DB_NAME" --single-transaction \
         -c "CREATE TABLE IF NOT EXISTS $TABLE_NAME (
@@ -138,6 +141,8 @@ run_ce_experiment() { # $1 = config file relative to repo root
     local csv_rel="data/${CSV_NAME}.csv"
     local csv_from_qa="../bnsl/datasets/data/${CSV_NAME}.csv"
 
+    prepare_inputs --dataset "$EXPERIMENT" --install \
+        --manifest "$exp_dir/inputs.json"
     if [ "$EXPERIMENT" = "tpcds_store_sales" ]; then
         prepare_tpcds
     fi

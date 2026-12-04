@@ -12,9 +12,9 @@ angles from those measurements. There is no Aer option or simulator fallback.
 ## 1. Choose the experiments
 
 Edit `quantum_testing/experiments.example.json`, or copy it to another path in the
-repository before building. It initially contains WetGrass 100 and NHANES with
-their existing dataset trial counts (30 and 10), depth 1, 30 evaluations, and
-1,024 training/final shots. At most 1,240 IBM jobs run in that example, all
+repository before building. It initially contains WetGrass 100, WetGrass 10,000 and NHANES with
+their existing dataset trial counts (30, 20 and 10), depth 1, 30 evaluations, and
+1,024 training/final shots. At most 1,860 IBM jobs run in that example, all
 through the same session. Set `"trials": 1` in each entry for a small hardware check.
 
 Each experiment supports:
@@ -40,6 +40,12 @@ Repeat a dataset entry with a different depth or budget to compare settings.
 rejected before IBM access. The experiment order is the JSON list order.
 
 ## 2. Prepare locally, without credentials or hardware
+
+Both pipelines reuse the same `datasets/prepared/<dataset-id>/` bundles. Missing
+bundles are created once; existing ones are checked against their manifests.
+To use your exact frozen data on another computer, copy `datasets/prepared/`
+there before preparing a new plan, or send the already prepared session folder.
+See [shared dataset instructions](../datasets/README.md).
 
 From the repository root:
 
@@ -123,7 +129,7 @@ Return the **whole `session_<id>.zip`** to the local cardinality-estimation user
 Extract it under `results/quantum_testing/`. Evaluate each completed child folder:
 
 ```bash
-docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate --run /workspace/results/quantum_testing/session_<id>/02_nhanes
+docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate --run /workspace/results/quantum_testing/session_<id>/03_nhanes
 ```
 
 Use `stage --run <child-folder>` in the regular persistent app container to make
@@ -177,7 +183,7 @@ Default evaluation refuses to treat it as a completed experiment. After reviewin
 its failure report, explicitly evaluate those saved accepted graphs with:
 
 ```bash
-docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate --run /workspace/results/quantum_testing/session_<id>/02_nhanes --allow-partial
+docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate --run /workspace/results/quantum_testing/session_<id>/03_nhanes --allow-partial
 ```
 
 These outputs go to a `partial_inference` folder with `PARTIAL.md` and an

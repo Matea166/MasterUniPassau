@@ -1,0 +1,26 @@
+States [0 0 0 0] -> Exact Joint Probability: 0.036000
+States [0 0 0 1] -> Exact Joint Probability: 0.000000
+States [0 0 1 0] -> Exact Joint Probability: 0.024000
+States [0 0 1 1] -> Exact Joint Probability: 0.000000
+States [0 1 0 0] -> Exact Joint Probability: 0.144000
+States [0 1 0 1] -> Exact Joint Probability: 0.000000
+States [0 1 1 0] -> Exact Joint Probability: 0.009600
+States [0 1 1 1] -> Exact Joint Probability: 0.086400
+States [1 0 0 0] -> Exact Joint Probability: 0.168000
+States [1 0 0 1] -> Exact Joint Probability: 0.000000
+States [1 0 1 0] -> Exact Joint Probability: 0.392000
+States [1 0 1 1] -> Exact Joint Probability: 0.000000
+States [1 1 0 0] -> Exact Joint Probability: 0.042000
+States [1 1 0 1] -> Exact Joint Probability: 0.000000
+States [1 1 1 0] -> Exact Joint Probability: 0.009800
+States [1 1 1 1] -> Exact Joint Probability: 0.088200
+Examples generated: 10000
+Cumulative probability: 0.9999999999999999
+            State 0   State 1
+Cloud        0.3000    0.7000
+Sprinkler    0.6200    0.3800
+Rain         0.3900    0.6100
+WetGrass     0.8254    0.1746
+Generated dataset: qa-datasets/WetGrass_10000.txt
+[Warning] Line skipped due to length mismatch: 1 1 0 0 0 1 0 0 1 0 0 0
+CSV file generated: /workspace/datasets/prepared/.wetgrass_10000_13uz3mqk/new/dataset.csv with 10000 rows
