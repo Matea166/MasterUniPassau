@@ -6,7 +6,13 @@ Commands below run from the repository root unless a container directory is give
 
 ## Running experiments
 
-Start Docker Desktop, then choose a full run or a quick workflow check:
+Start Docker Desktop and configure an external IBM API-key file in `.env`
+using `.env.example` and the README's IBM setup instructions. Both reproduction
+wrappers automatically load `docker-compose.yml` and `docker-compose.hardware.yml`.
+They check the Compose settings and verify that the key file exists, is readable
+and is nonempty before removing containers or the database volume. This does not
+validate account access or session eligibility. Then choose a full run or a quick
+workflow check:
 
 | Platform | Full run | Quick check |
 |---|---|---|
@@ -19,7 +25,8 @@ To keep the volume, prefix the Unix command with `FRESH=0`, or set
 
 The application image contains the code; only `results/` is shared with the host.
 Host edits do not affect a running experiment. Rebuild and recreate the app with
-`docker compose up -d --build` before running changed code.
+`docker compose -f docker-compose.yml -f docker-compose.hardware.yml up -d --build`
+before running changed code.
 
 The HTML report ends with an expandable appendix containing each dataset's query IDs and conditions.
 
@@ -28,8 +35,8 @@ The HTML report ends with an expandable appendix containing each dataset's query
 Prepare all datasets once:
 
 ```bash
-docker compose up -d --build
-docker compose exec -T app bash scripts/prepare_datasets.sh
+docker compose -f docker-compose.yml -f docker-compose.hardware.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.hardware.yml exec -T app bash scripts/prepare_datasets.sh
 ```
 
 Then run the required script:
@@ -47,8 +54,8 @@ Then run the required script:
 For example:
 
 ```bash
-docker compose exec -T app bash scripts/run_tpcds_store_sales.sh
-docker compose exec -T app bash scripts/make_report.sh
+docker compose -f docker-compose.yml -f docker-compose.hardware.yml exec -T app bash scripts/run_tpcds_store_sales.sh
+docker compose -f docker-compose.yml -f docker-compose.hardware.yml exec -T app bash scripts/make_report.sh
 ```
 
 Set `-e QUICK=1` before `app` to use quick mode. Parameters are in

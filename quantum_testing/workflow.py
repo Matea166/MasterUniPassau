@@ -181,6 +181,7 @@ def export_matrices(output, matrices):
 def learn(args):
     from bnslqa.solvers import qaoa_solver
     from bnslqa.solvers.solver_utils import InvalidSampleError
+    from quantum_testing.run_reports import failure_report
 
     if args.trials is None:
         args.trials = default_trials(args.dataset)
@@ -203,7 +204,7 @@ def learn(args):
         manifest['source_sha256'] = {str(path.relative_to(ROOT)): digest(path) for path in [
             *sorted((ROOT / 'bnsl-qa/bnslqa').rglob('*.py')),
             ROOT / 'bnsl/datasets/grouping_nhanes.py', ROOT / 'bnsl/datasets/grouping_tpcds.py',
-            ROOT / 'quantum_testing/workflow.py']}
+            ROOT / 'quantum_testing/workflow.py', ROOT / 'quantum_testing/run_reports.py']}
         manifest['status'] = 'planned' if args.dry_run else 'running'
         write_json(output / 'run.json', manifest)
         if not args.dry_run:
@@ -243,8 +244,10 @@ def learn(args):
                                   'completed_with_rejections' if matrices else 'no_valid_graph')
     except (Exception, KeyboardInterrupt) as error:
         manifest.update(status='failed', error=str(error).replace(token, '[REDACTED]') if token else str(error))
-        if manifest['trial_results'] and manifest['trial_results'][-1]['status'] == 'running':
-            manifest['trial_results'][-1]['status'] = 'failed'
+        current = ((output, manifest) if manifest['trial_results'] and
+                   manifest['trial_results'][-1]['status'] == 'running' else None)
+        manifest['failure'] = failure_report(output, manifest, error, current=current, token=token,
+            stage='execution' if manifest['trial_results'] else 'preparation')
     finally:
         # No credential file is copied. Redact possible provider error messages.
         if token:

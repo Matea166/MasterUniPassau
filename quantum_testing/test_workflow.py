@@ -121,7 +121,17 @@ class QuantumHandoffTests(unittest.TestCase):
         self.assertIn('[REDACTED]', manifest['error'])
         result = json.loads((run / 'trial_1.json').read_text())
         self.assertEqual(result['jobs'][0]['job_id'], 'pending-job')
+        self.assertEqual(result['status'], 'failed')
+        self.assertEqual(result['jobs'][0]['result_status'], 'unavailable')
+        failure = json.loads((run / 'failure.json').read_text())
+        self.assertEqual(failure['error_type'], 'RuntimeError')
+        self.assertEqual(failure['job_id'], 'pending-job')
+        self.assertEqual(failure['trial'], 1)
+        self.assertIn('RuntimeError', (run / 'failure.log').read_text())
+        self.assertIn('retrieval failed', failure['traceback'])
         with ZipFile(run.with_suffix('.zip')) as archive:
+            self.assertIn(run.name + '/failure.json', archive.namelist())
+            self.assertIn(run.name + '/failure.log', archive.namelist())
             for name in archive.namelist():
                 self.assertNotIn(secret.encode(), archive.read(name))
         self.assertEqual(self.args.ibm_api_key_file.read_text(), secret)

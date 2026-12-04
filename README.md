@@ -19,18 +19,27 @@ QAOA supports noiseless Qiskit Aer and IBM hardware sampling; see the
 ## Run the experiments
 
 Install and start Docker Desktop. Python and PostgreSQL run inside Docker.
+The reproduction wrappers include IBM hardware QAOA and load the hardware
+Compose configuration automatically. Configure the external IBM API-key file
+and `.env` using the [IBM setup](#ibm-quantum-smoke-test) before launching.
 
 ```bash
 git clone --branch btw2027 https://github.com/Matea166/MasterUniPassau.git
 cd MasterUniPassau
+cp .env.example .env
+# Edit .env: set IBM_API_KEY_FILE to your external, nonempty API-key file.
 QUICK=0 ./reproduce_all.sh
 ```
 
-On Windows, run `.\reproduce_all.bat` from the cloned folder with `QUICK=0`.
+On Windows, copy `.env.example` to `.env`, configure the external key file,
+then run `.\reproduce_all.bat` from the cloned folder with `QUICK=0`.
 See the [usage guide](docs/USAGE.md#running-experiments) for platform commands
 and individual experiments.
 
-The default run recreates this project's Docker database volume. Set `FRESH=0`
+Before starting, the wrappers validate the Compose settings and check that
+the key file exists, is readable and is nonempty. This local check does not
+validate IBM account access. The default run recreates this project's Docker
+database volume. Set `FRESH=0`
 to keep the volume; experiment tables are still reloaded. Allow several hours
 for the full run. On macOS, keep the machine awake with:
 
@@ -46,8 +55,8 @@ QUICK=1 ./reproduce_all.sh
 
 Quick mode reduces the WetGrass, NHANES and Market Basket configuration grids
 and the random-structure check. TPC-DS uses the same fixed settings in both modes:
-SA and SQA each use 5 trials × 500 reads. QAOA inherits the SA configurations
-unless overridden.
+SA and SQA each use 5 trials × 500 reads. QAOA uses each dataset's configured
+trial count with an optional hardware override; details are below.
 
 The runners include QAOA, which uses IBM QPU measurements for both parameter
 training and final sampling by default. COBYLA runs classically and makes at most

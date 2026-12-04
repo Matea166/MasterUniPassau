@@ -94,14 +94,17 @@ preserved. The bundle includes:
 | `workload.csv` | Snapshot for later local evaluation; not run by the professor |
 | `trial_<n>.json` | Counts, energy, angles, graph, constraints and IBM job IDs |
 | `trial_<n>.log` | Solver output |
+| `failure.json`, `failure.log` (on failure) | Redacted error type, traceback and last known job/trial |
 | `unique_adjacency_matrix.txt` | One JSON matrix per line, duplicates removed |
 | `adjacency_matrix.txt` | Accepted trial matrices in existing pipeline log format |
 
 Selected samples undergo the existing full constraint validation. Invalid samples
 are preserved and excluded; no repair or replacement samples are used. Scheduled
 trials continue after a constraint rejection. Provider failures stop execution
-and preserve earlier results and submitted job IDs. A failed run needs inspection
-before another submission; automatic resume/retrieval is not implemented.
+and preserve earlier results and submitted job IDs. Single-dataset failures also
+save `failure.json` and a traceback in `failure.log`, included in the ZIP. A result
+retrieval error does not establish that the remote IBM job failed. A failed run
+needs inspection before another submission; automatic resume/retrieval is not implemented.
 
 A successful return has status `completed` or `completed_with_rejections`, with at
 least one accepted graph. `no_valid_graph`, `failed` and `planned` bundles are
