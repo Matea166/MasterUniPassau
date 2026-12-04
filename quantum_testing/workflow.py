@@ -28,6 +28,26 @@ CE_NAMES = {'wetgrass': 'WetGrass', 'market_basket': 'Market_Basket',
             'nhanes': 'NHANES', 'tpcds_store_sales': 'TPCDS'}
 
 
+def default_trials(experiment):
+    """Use the existing dataset budget without executing its shell config."""
+    if experiment not in EXPERIMENTS:
+        raise ValueError('Unknown dataset.')
+    settings = {}
+    for line in (ROOT / 'config' / f'{experiment}.env').read_text().splitlines():
+        key, separator, value = line.partition('=')
+        if separator:
+            settings[key.strip()] = value.split('#', 1)[0].strip().strip('"').strip("'")
+    # Prefer an explicit QAOA choice; otherwise retain the existing SA/headline
+    # trial count. TPC-DS deliberately uses its SA_TRIALS budget.
+    for key in ('QAOA_TRIALS', 'SA_TRIALS', 'HEADLINE_TRIALS'):
+        if settings.get(key):
+            count = int(settings[key])
+            if count > 0:
+                return count
+            break
+    raise ValueError(f'No positive configured trial count for {experiment}.')
+
+
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -162,6 +182,10 @@ def learn(args):
     from bnslqa.solvers import qaoa_solver
     from bnslqa.solvers.solver_utils import InvalidSampleError
 
+    if args.trials is None:
+        args.trials = default_trials(args.dataset)
+    if args.trials < 1:
+        raise ValueError('Trials must be positive.')
     output = args.output_dir.resolve() / f'{args.dataset}_{time_ns()}'
     output.mkdir(parents=True)
     print(f'Testing run: {output}', flush=True)

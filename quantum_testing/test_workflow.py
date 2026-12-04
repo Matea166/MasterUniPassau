@@ -126,6 +126,22 @@ class QuantumHandoffTests(unittest.TestCase):
                 self.assertNotIn(secret.encode(), archive.read(name))
         self.assertEqual(self.args.ibm_api_key_file.read_text(), secret)
 
+    def test_professor_plan_preserves_dataset_trials_and_accepts_overrides(self):
+        from quantum_testing.session_workflow import load_plan
+        plan = self.root / 'defaults.json'
+        datasets = ['wetgrass_100', 'wetgrass_10000', 'nhanes',
+                    'market_basket_100', 'market_basket_10000', 'tpcds_store_sales']
+        plan.write_text(json.dumps({'experiments': [dict(dataset=d) for d in datasets]}))
+        self.assertEqual([e['trials'] for e in load_plan(plan)], [30,20,10,30,20,5])
+        plan.write_text(json.dumps({'experiments': [dict(dataset='wetgrass_100', trials=2),
+                                                   dict(dataset='tpcds_store_sales', trials=3)]}))
+        self.assertEqual([e['trials'] for e in load_plan(plan)], [2,3])
+        self.assertEqual(workflow.default_trials('wetgrass_100'), 30)
+        self.assertEqual(workflow.default_trials('tpcds_store_sales'), 5)
+        plan.write_text(json.dumps({'experiments': [dict(dataset='nhanes', trials=0)]}))
+        with self.assertRaisesRegex(ValueError, 'invalid trials'):
+            load_plan(plan)
+
     def session_plan(self):
         plan = self.root / 'plan.json'
         plan.write_text(json.dumps({'experiments': [

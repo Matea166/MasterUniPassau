@@ -13,7 +13,7 @@ def main():
     commands = parser.add_subparsers(dest='command', required=True)
     run = commands.add_parser('learn', help='Dataset -> real IBM QPU learning -> adjacency matrices')
     run.add_argument('--dataset', choices=EXPERIMENTS, required=True)
-    run.add_argument('--trials', type=int, default=1)
+    run.add_argument('--trials', type=int, help='Override the existing dataset trial count for this run')
     run.add_argument('--depth', type=int, default=1, help='QAOA layers p')
     run.add_argument('--maxiter', type=int, default=30, help='Maximum objective evaluations per trial')
     run.add_argument('--shots', type=int, default=1024)
@@ -48,7 +48,7 @@ def main():
         from quantum_testing.session_workflow import run_session
         return run_session(args)
     if args.command == 'learn':
-        if min(args.trials, args.depth, args.shots, args.final_shots) < 1:
+        if min(args.trials if args.trials is not None else 1, args.depth, args.shots, args.final_shots) < 1:
             parser.error('Trials, depth and shots must be positive.')
         if args.maxiter < 2 * args.depth + 2:
             parser.error('COBYLA requires maxiter >= 2 * depth + 2.')

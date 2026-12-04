@@ -14,14 +14,14 @@ import numpy as np
 import torch
 
 from quantum_testing.workflow import (
-    ROOT, EXPERIMENTS, digest, write_json, prepare_dataset, export_matrices, validate_matrix,
+    ROOT, EXPERIMENTS, default_trials, digest, write_json, prepare_dataset, export_matrices, validate_matrix,
 )
 from quantum_testing.run_reports import event, failure_report, summary
 from bnslqa.solvers import qaoa_solver
 from bnslqa.solvers.qubo_matrix import calcQUBOMatrix
 from bnslqa.solvers.solver_utils import getData, sample_violations
 
-DEFAULTS = dict(trials=1, depth=1, maxiter=30, shots=1024, final_shots=1024, seed=42)
+DEFAULTS = dict(trials=None, depth=1, maxiter=30, shots=1024, final_shots=1024, seed=42)
 
 
 def load_plan(path):
@@ -38,6 +38,8 @@ def load_plan(path):
         if entry.get('dataset') not in EXPERIMENTS:
             raise ValueError(f'Experiment {index}: unknown dataset.')
         settings = dict(DEFAULTS, **entry)
+        if 'trials' not in entry:
+            settings['trials'] = default_trials(entry['dataset'])
         for key in DEFAULTS:
             if type(settings[key]) is not int or settings[key] < (0 if key == 'seed' else 1):
                 raise ValueError(f'Experiment {index}: invalid {key}.')

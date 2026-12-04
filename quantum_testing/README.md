@@ -63,7 +63,14 @@ suitable least-busy IBM device. Never put a key inside this folder or the repo.
 docker compose --env-file .env -f quantum_testing/compose.yml run --build --rm learn --dataset nhanes --depth 1 --maxiter 30 --trials 1 --shots 1024 --final-shots 1024
 ```
 
-Start with one trial. Set `--dataset`, `--depth`, `--maxiter`, `--trials`,
+Omit `--trials` to keep the existing dataset trial count. Use `--trials 1` for
+an initial hardware check, or another positive integer to override only this
+run. Defaults come from each dataset's explicit `QAOA_TRIALS`, otherwise its
+`SA_TRIALS` or `HEADLINE_TRIALS`; TPC-DS uses its SA count (5). No conference
+configuration is modified. Session plans support the same defaults and a
+`trials` override per experiment (see [SESSION.md](SESSION.md)).
+
+Set `--dataset`, `--depth`, `--maxiter`, `--trials`,
 `--shots`, `--final-shots` and `--seed` explicitly for the intended test.
 `--depth` is QAOA layers p, not the physical compiled gate depth. COBYLA requires
 `maxiter >= 2 * depth + 2`. Trials are independent runs; they are separate from

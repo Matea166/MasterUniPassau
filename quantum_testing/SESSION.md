@@ -12,21 +12,28 @@ angles from those measurements. There is no Aer option or simulator fallback.
 ## 1. Choose the experiments
 
 Edit `quantum_testing/experiments.example.json`, or copy it to another path in the
-repository before building. It initially contains WetGrass 100 and NHANES, one
-trial each, depth 1, 30 evaluations, and 1,024 training/final shots. At most 62 IBM
-jobs run in that example, all through the same session.
+repository before building. It initially contains WetGrass 100 and NHANES with
+their existing dataset trial counts (30 and 10), depth 1, 30 evaluations, and
+1,024 training/final shots. At most 1,240 IBM jobs run in that example, all
+through the same session. Set `"trials": 1` in each entry for a small hardware check.
 
 Each experiment supports:
 
 | Setting | Default | Meaning |
 |---|---:|---|
 | `dataset` | required | One of the six dataset IDs in the testing README |
-| `trials` | 1 | Independent optimization runs |
+| `trials` | Existing dataset count | Independent optimization runs; override per entry |
 | `depth` | 1 | QAOA layers p |
 | `maxiter` | 30 | Maximum objective evaluations per trial |
 | `shots` | 1024 | QPU measurements per objective evaluation |
 | `final_shots` | 1024 | Final measurements after optimization |
 | `seed` | 42 | First trial's transpiler seed; increments per trial |
+
+Omit `trials` to read the existing dataset configuration: explicit `QAOA_TRIALS`
+first, otherwise `SA_TRIALS` or `HEADLINE_TRIALS`. TPC-DS keeps its SA count (5).
+Set `"trials": 3`, for example, to change only that experiment in the professor's
+plan. Prepared folders retain the resolved counts; changing trials requires a
+new preparation. The conference configurations are never edited by this workflow.
 
 Repeat a dataset entry with a different depth or budget to compare settings.
 `maxiter >= 2 * depth + 2` is required. Unknown fields and invalid settings are
