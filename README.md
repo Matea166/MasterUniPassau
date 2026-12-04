@@ -72,8 +72,12 @@ docker compose -f docker-compose.yml -f docker-compose.hardware.yml exec -T -e Q
 This runs the complete pipeline, including classical baselines, database queries
 and cardinality estimation. Every QAOA objective evaluation and final sampling
 uses the IBM QPU; classical COBYLA updates the angles. No Aer fallback is used.
-The hardware override defaults to one QAOA trial per dataset, depth 1, at most
-30 evaluations, and 1,024 training/final shots. Set `QAOA_TRIALS`, `QAOA_READS`,
+Hardware mode defaults to the existing dataset trial counts: WetGrass 100: 30;
+WetGrass 10,000: 20; NHANES: 10; Market Basket 100: 30; Market Basket 10,000: 20;
+TPC-DS: 5. Leave `QAOA_TRIALS` empty in `.env` to keep these counts, or set a
+positive integer to override QAOA trials for every dataset in this hardware run.
+If an older `.env` contains `QAOA_TRIALS=1`, clear it to use dataset defaults.
+Depth defaults to 1, with at most 30 evaluations and 1,024 training/final shots. Set `QAOA_TRIALS`, `QAOA_READS`,
 `QAOA_REPS`, `QAOA_MAXITER`, `QAOA_SHOTS`, `QAOA_FINAL_SHOTS` and `QAOA_SEED` in
 `.env` as needed; these runtime settings override the dataset's QAOA defaults.
 SA/SQA budgets retain their configured values. One QAOA trial permits at most

@@ -6,7 +6,8 @@ services:
       QAOA_BACKEND: ibm
       QAOA_REPS: ${QAOA_REPS:-1}
       QAOA_MAXITER: ${QAOA_MAXITER:-30}
-      QAOA_TRIALS: ${QAOA_TRIALS:-1}
+      # Empty keeps each dataset's configured trial count.
+      QAOA_TRIALS: ${QAOA_TRIALS:-}
       QAOA_READS: ${QAOA_READS:-1024}
       QAOA_SHOTS: ${QAOA_SHOTS:-1024}
       QAOA_FINAL_SHOTS: ${QAOA_FINAL_SHOTS:-1024}

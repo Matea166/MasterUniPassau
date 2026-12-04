@@ -136,10 +136,16 @@ docker compose -f docker-compose.yml -f docker-compose.hardware.yml exec -T -e Q
 
 The override fixes `QAOA_BACKEND=ibm`, mounts the external key at
 `/run/secrets/ibm_api_key`, and forwards `IBM_BACKEND` and `IBM_INSTANCE`.
-QAOA defaults here are one independent trial per dataset, depth 1, at most
-30 evaluations, 1,024 shots per evaluation and 1,024 final shots. Change these
-using the `QAOA_*` settings in `.env`, then recreate the app. The override supplies
-both `QAOA_TRIALS` and `QAOA_READS`, so QAOA does not inherit the SA sweep.
+QAOA keeps the existing dataset trial counts: WetGrass 100: 30; WetGrass 10,000:
+20; NHANES: 10; Market Basket 100: 30; Market Basket 10,000: 20; TPC-DS: 5.
+Leave `QAOA_TRIALS` empty in `.env` for these defaults, or set a positive integer
+(for example `QAOA_TRIALS=3`) to override trials for all datasets in that hardware
+run. Clear an existing `QAOA_TRIALS=1` if you want the dataset defaults.
+Other defaults are depth 1, at most 30 evaluations, 1,024 shots per evaluation
+and 1,024 final shots. Change these using the `QAOA_*` settings in `.env`, then
+recreate the app. Hardware mode uses one QAOA configuration per dataset rather
+than inheriting the SA sweep. Effective trial counts are printed in the run
+log and saved in `configurations.csv`.
 SA/SQA budgets and the scoring calculations are unchanged. Dataset preparation,
 QUBO construction, compilation and COBYLA updates remain classical; all QAOA
 circuit measurements use the IBM QPU. No simulator fallback is used.

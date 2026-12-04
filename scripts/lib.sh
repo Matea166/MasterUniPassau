@@ -118,6 +118,18 @@ run_ce_experiment() { # $1 = config file relative to repo root
         export "$qaoa_setting"
     done
 
+    # In hardware mode, use one QAOA budget per dataset. Explicit runtime
+    # overrides above win; otherwise keep the dataset's QAOA/SA/headline count.
+    if [ "${QAOA_BACKEND:-}" = "ibm" ]; then
+        QAOA_TRIALS="${QAOA_TRIALS:-${SA_TRIALS:-${HEADLINE_TRIALS:-}}}"
+        QAOA_READS="${QAOA_READS:-${SA_READS:-${HEADLINE_READS:-}}}"
+        if [[ ! "$QAOA_TRIALS" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Error: QAOA_TRIALS must be a positive integer for $EXPERIMENT." >&2
+            return 1
+        fi
+        log "[$EXPERIMENT] IBM QAOA trials: $QAOA_TRIALS"
+    fi
+
     local exp_dir="$RESULTS_ROOT/$EXPERIMENT"
     local log_dir="$exp_dir/logs"
     mkdir -p "$exp_dir/estimates" "$exp_dir/qerrors" "$log_dir"
