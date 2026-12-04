@@ -82,9 +82,10 @@ def prepare_dataset(experiment, output):
                            stdout=log, stderr=subprocess.STDOUT, check=True)
         if family == 'wetgrass':
             (output / 'qa-datasets').mkdir()
+            solver_name = 'WetGrass' if size == 100 else 'WetGrass_10000'
             command(['-m', 'bnslqa', 'generate', str(ROOT / 'bnsl-qa/problems/WetGrass.json'),
-                     '--size', str(size), '--expected', '--name', 'input'])
-            shutil.move(output / 'qa-datasets/input.txt', txt_path)
+                     '--size', str(size), '--expected', '--name', solver_name])
+            shutil.move(output / f'qa-datasets/{solver_name}.txt', txt_path)
             (output / 'qa-datasets').rmdir()
             command([str(ROOT / 'bnsl/datasets/txt_to_csv_wetgrass.py')],
                     INPUT_TXT_FILE=str(txt_path), OUTPUT_CSV_FILE=str(csv_path))
@@ -93,25 +94,25 @@ def prepare_dataset(experiment, output):
             if family == 'market_basket':
                 command([str(ROOT / 'bnsl/datasets/gen_synthetic_csv_market_basket.py')],
                         NUM_ROWS=str(size), CSV_FILENAME=str(csv_path))
-                encoded = pd.read_csv(csv_path)
-                states = [2] * len(encoded.columns)
+                command([str(ROOT / 'bnsl-qa/Market_Basket_synthetic_data_gen.py')],
+                        CSV_FILENAME=str(csv_path), OUTPUT_FILE=str(txt_path))
             else:
                 shutil.copyfile(ROOT / f'bnsl/datasets/data/{csv_name}.csv', csv_path)
-                raw = pd.read_csv(csv_path)
                 if family == 'nhanes':
-                    from bnsl.datasets.grouping_nhanes import encode
-                    encoded = encode(raw)
-                    states = [int(encoded[c].nunique()) for c in encoded]
+                    command([str(ROOT / 'bnsl-qa/Nhanes_csv_to_txt.py')],
+                            CSV_FILENAME=str(csv_path), OUTPUT_FILE=str(txt_path),
+                            MAPPING_DIR=str(output / 'mappings'))
                 else:
-                    from bnsl.datasets.grouping_tpcds import encode, STATE_NAMES
-                    encoded = encode(raw)
-                    states = [len(STATE_NAMES[c]) for c in encoded]
-            columns = list(encoded.columns)
-            n = len(columns)
-            with txt_path.open('w') as handle:
-                handle.write(' '.join(map(str, [n] + states)) + '\n' + experiment + '\n')
-                handle.write(' '.join(['0'] * (n * (n - 1))) + '\n')
-                encoded.to_csv(handle, sep=' ', header=False, index=False)
+                    command([str(ROOT / 'bnsl-qa/Tpcds_csv_to_txt.py'),
+                             '--input', str(csv_path), '--output', str(txt_path)])
+            if family == 'market_basket':
+                columns = list(pd.read_csv(csv_path, nrows=0).columns)
+            elif family == 'nhanes':
+                from bnsl.datasets.grouping_nhanes import COLUMNS
+                columns = list(COLUMNS)
+            else:
+                from bnsl.datasets.grouping_tpcds import COLUMNS
+                columns = list(COLUMNS)
     examples, n, states, _, _ = getData(str(txt_path))
     # Snapshot the CSV and workload used for later inference on another computer.
     shutil.copyfile(ROOT / f'workloads/{family}.csv', output / 'workload.csv')

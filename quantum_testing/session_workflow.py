@@ -262,10 +262,7 @@ def run_session(args):
                         ibm_execution=(compiled, angles, scale, offset, sampler, info))
                 result.update(metadata, adjacency_matrix=None)
                 if result['best_bits'] is not None:
-                    adjacency = np.zeros((n, n), dtype=int)
-                    for (kind, parent, child), bit in zip(indices, result['best_bits']):
-                        if kind == 'd':
-                            adjacency[parent, child] = bit
+                    adjacency = qaoa_solver.adjacency_from_bits(result['best_bits'], indices, n)
                     result['adjacency_matrix'] = validate_matrix(adjacency, n)
                     graphs[str(folder)].append(result['adjacency_matrix'])
                 qaoa_solver.write_result(result_path, result)

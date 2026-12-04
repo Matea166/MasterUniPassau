@@ -10,10 +10,10 @@ from bnsl.datasets.grouping_nhanes import category_mappings, encode
 
 
 def main():
-    csv_file = "../bnsl/datasets/data/NHANES_age_prediction.csv"
+    csv_file = os.environ.get("CSV_FILENAME", "../bnsl/datasets/data/NHANES_age_prediction.csv")
     df_full = pd.read_csv(csv_file)
     df = encode(df_full)
-    mapping_dir = "qa-datasets/mappings"
+    mapping_dir = os.environ.get("MAPPING_DIR", "qa-datasets/mappings")
     os.makedirs(mapping_dir, exist_ok=True)
     for col, mapping in category_mappings(df_full).items():
         pd.DataFrame(
@@ -28,8 +28,8 @@ def main():
     states_per_var = [str(df[col].nunique()) for col in df.columns]
     dummy_length = num_vars * (num_vars - 1)
     dummy_matrix = " ".join(["0"] * dummy_length)
-    os.makedirs("qa-datasets", exist_ok=True)
-    output_file = "qa-datasets/NHANES_Medical_4vars.txt"
+    output_file = os.environ.get("OUTPUT_FILE", "qa-datasets/NHANES_Medical_4vars.txt")
+    Path(output_file).parent.mkdir(parents=True, exist_ok=True)
     with open(output_file, "w") as f:
         f.write(f"{num_vars} {' '.join(states_per_var)}\n")
         f.write("NHANES_Medical_4Vars\n")

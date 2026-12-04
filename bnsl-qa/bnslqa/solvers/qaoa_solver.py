@@ -10,6 +10,17 @@ import numpy as np
 from .solver_utils import InvalidSampleError, sample_violations
 
 
+def adjacency_from_bits(bits, indices, n):
+    """Decode selected edge variables using row=parent, column=child."""
+    if bits is None:
+        return None
+    adjacency = np.zeros((n, n), dtype=int)
+    for (kind, parent, child), bit in zip(indices, bits):
+        if kind == "d":
+            adjacency[parent, child] = bit
+    return adjacency.tolist()
+
+
 def ising_coefficients(Q):
     Q = np.asarray(Q, dtype=float)
     if Q.ndim != 2 or Q.shape[0] != Q.shape[1] or not Q.size or not np.isfinite(Q).all():
@@ -299,13 +310,7 @@ def main(args):
                    on_submit=on_submit, final_shots=args.final_shots,
                    ibm_api_key_file=args.ibm_api_key_file, ibm_instance=args.ibm_instance,
                    on_checkpoint=lambda data: write_result(output, dict(metadata, status="running", **data)))
-    result["adjacency_matrix"] = None
-    if result["best_bits"] is not None:
-        adjacency = np.zeros((n, n), dtype=int)
-        for (kind, parent, child), bit in zip(indices, result["best_bits"]):
-            if kind == "d":
-                adjacency[parent, child] = bit
-        result["adjacency_matrix"] = adjacency.tolist()
+    result["adjacency_matrix"] = adjacency_from_bits(result["best_bits"], indices, n)
     result.update(metadata)
     write_result(output, result)
     print(f"QAOA result: {output}")

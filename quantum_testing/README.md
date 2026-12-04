@@ -48,9 +48,18 @@ Supported datasets:
 | `market_basket_100`, `market_basket_10000` | 6 | 57 |
 | `tpcds_store_sales` | 8 | 100 |
 
-Preparation uses the existing WetGrass expected-value generator and CSV
-converter, the existing fixed-seed Market Basket generator, and the committed
-NHANES/TPC-DS CSVs with the existing encoders. No repository dataset is overwritten.
+Preparation calls the same scripts as the regular pipeline: the WetGrass
+expected-value generator and CSV converter, the fixed-seed Market Basket generator
+and `Market_Basket_synthetic_data_gen.py`, `Nhanes_csv_to_txt.py`, and
+`Tpcds_csv_to_txt.py`. NHANES accepts optional `CSV_FILENAME`, `OUTPUT_FILE`, and
+`MAPPING_DIR` paths so this workflow can keep all files inside its run folder;
+its regular defaults and encoding are unchanged.
+
+Both workflows call the existing `calcQUBOMatrix` and QAOA solver. The regular
+QAOA runner and shared-session workflow also call the same `adjacency_from_bits`
+function to extract graph edges. The testing wrapper adds session orchestration,
+validation, logging and handoff files around those shared implementations.
+No repository dataset is overwritten.
 
 ## Professor: learn on real hardware
 
