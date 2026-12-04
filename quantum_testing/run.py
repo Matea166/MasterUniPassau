@@ -4,8 +4,8 @@ import os
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from workflow import EXPERIMENTS, ROOT, evaluate, learn, stage
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from quantum_testing.workflow import EXPERIMENTS, ROOT, evaluate, learn, stage
 
 
 def main():
@@ -25,12 +25,27 @@ def main():
     run.add_argument('--ibm-api-key-file', type=Path, default=secret if secret.is_file() else None)
     run.add_argument('--dry-run', action='store_true', help='Prepare data and export plan without authentication or submission')
     run.add_argument('--output-dir', type=Path, default=ROOT / 'results/quantum_testing')
+    session = commands.add_parser('session', help='Run a whole experiment plan in one shared IBM session')
+    source = session.add_mutually_exclusive_group(required=True)
+    source.add_argument('--plan', type=Path, help='JSON experiment list to prepare before session creation')
+    source.add_argument('--prepared', type=Path, help='Previously prepared session folder')
+    session.add_argument('--max-time', type=int, default=3600, help='Requested maximum session duration in seconds')
+    session.add_argument('--ibm-backend', default=os.environ.get('IBM_BACKEND') or None)
+    session.add_argument('--ibm-instance', default=os.environ.get('IBM_INSTANCE') or None)
+    session.add_argument('--ibm-api-key-file', type=Path, default=secret if secret.is_file() else None)
+    session.add_argument('--output-dir', type=Path, default=ROOT / 'results/quantum_testing')
+    session.add_argument('--dry-run', action='store_true', help='Prepare all datasets/QUBOs without IBM access')
     infer = commands.add_parser('evaluate', help='Returned run folder -> existing cardinality estimators; no quantum jobs')
     infer.add_argument('--run', type=Path, required=True, help='Extracted run folder containing run.json')
     infer.add_argument('--output-dir', type=Path, default=ROOT / 'results/quantum_testing')
     install = commands.add_parser('stage', help='Import a returned run into the existing previous-matrices menu')
     install.add_argument('--run', type=Path, required=True)
     args = parser.parse_args()
+    if args.command == 'session':
+        if args.max_time < 1:
+            parser.error('Session max-time must be positive.')
+        from quantum_testing.session_workflow import run_session
+        return run_session(args)
     if args.command == 'learn':
         if min(args.trials, args.depth, args.shots, args.final_shots) < 1:
             parser.error('Trials, depth and shots must be positive.')

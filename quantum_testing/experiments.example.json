@@ -1,0 +1,6 @@
+{
+  "experiments": [
+    {"dataset": "wetgrass_100", "trials": 1, "depth": 1, "maxiter": 30, "shots": 1024, "final_shots": 1024, "seed": 42},
+    {"dataset": "nhanes", "trials": 1, "depth": 1, "maxiter": 30, "shots": 1024, "final_shots": 1024, "seed": 42}
+  ]
+}

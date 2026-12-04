@@ -126,6 +126,138 @@ class QuantumHandoffTests(unittest.TestCase):
                 self.assertNotIn(secret.encode(), archive.read(name))
         self.assertEqual(self.args.ibm_api_key_file.read_text(), secret)
 
+    def session_plan(self):
+        plan = self.root / 'plan.json'
+        plan.write_text(json.dumps({'experiments': [
+            dict(dataset='wetgrass_100',trials=1,depth=1,maxiter=4,shots=32,final_shots=64),
+            dict(dataset='nhanes',trials=2,depth=1,maxiter=4,shots=32,final_shots=64)]}))
+        return SimpleNamespace(plan=plan, prepared=None, output_dir=self.root / 'sessions',
+            max_time=1200, ibm_backend='test-device', ibm_instance=None,
+            ibm_api_key_file=None, dry_run=False)
+
+    def execute_session(self, args, fail_job=None, deny_session=False):
+        from qiskit.providers.fake_provider import GenericBackendV2
+        from unittest.mock import MagicMock
+        from quantum_testing.session_workflow import run_session
+
+        backend = GenericBackendV2(26, basis_gates=['id','rz','sx','x','cx'], seed=42)
+        jobs = []
+        def run(circuits, shots):
+            self.assertEqual(circuits[0].num_clbits, 26)
+            self.assertEqual(circuits[0].num_parameters, 0)
+            job = MagicMock()
+            job.job_id.return_value = 'session-job-' + str(len(jobs))
+            bits = [0]*12 + [0,1]*4 + [1]*6
+            job.result.return_value = [SimpleNamespace(data=SimpleNamespace(
+                meas=SimpleNamespace(get_counts=lambda: {''.join(map(str,bits[::-1])): shots})))]
+            job.metrics.return_value = {}
+            job.usage.return_value = .1
+            if len(jobs) == fail_job:
+                job.result.side_effect = RuntimeError('session expired during retrieval')
+            jobs.append(job)
+            return job
+        with patch('qiskit_ibm_runtime.QiskitRuntimeService') as service, \
+             patch('qiskit_ibm_runtime.Session') as session_class, \
+             patch('qiskit_ibm_runtime.SamplerV2') as sampler, \
+             patch('qiskit_aer.AerSimulator', side_effect=AssertionError('No Aer')), \
+             patch('qiskit_aer.primitives.SamplerV2', side_effect=AssertionError('No Aer')), \
+             redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            service.return_value.backend.return_value = backend
+            session_class.return_value.session_id = 'shared-session-77'
+            if deny_session:
+                session_class.side_effect = RuntimeError('instance does not support sessions')
+            sampler.return_value.run.side_effect = run
+            code = run_session(args)
+            if not deny_session:
+                self.assertEqual(sampler.call_args.kwargs['mode'], session_class.return_value)
+                session_class.return_value.close.assert_called_once()
+            self.assertEqual(session_class.call_count, 1)
+        output = args.prepared if args.prepared else next(args.output_dir.glob('session_*/session.json')).parent
+        return code, output, json.loads((output / 'session.json').read_text()), jobs
+
+    def test_all_experiments_and_trials_share_one_session_and_remain_importable(self):
+        from quantum_testing import session_workflow
+        args = self.session_plan()
+        # Offline preparation must not authenticate or create a session.
+        args.dry_run = True
+        with patch('qiskit_ibm_runtime.QiskitRuntimeService', side_effect=AssertionError('No auth')), \
+             patch('qiskit_ibm_runtime.Session', side_effect=AssertionError('No session')), \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(session_workflow.run_session(args), 0)
+        output = next(args.output_dir.glob('session_*/session.json')).parent
+        args.plan = None
+        args.prepared = output
+        args.dry_run = False
+        # A changed QUBO must be rejected before a session or result is created.
+        qubo = output / '01_wetgrass_100/qubo.npy'
+        original = qubo.read_bytes()
+        qubo.write_bytes(original + b'changed')
+        with self.assertRaisesRegex(ValueError, 'QUBO checksum'):
+            session_workflow.run_session(args)
+        self.assertEqual(json.loads((output/'session.json').read_text())['status'], 'prepared')
+        qubo.write_bytes(original)
+        saved_plan = (output/'session.json').read_bytes()
+        changed_plan = json.loads(saved_plan)
+        changed_plan['experiments'][0]['settings']['maxiter'] = 8
+        workflow.write_json(output/'session.json',changed_plan)
+        with self.assertRaisesRegex(ValueError,'settings differ'):
+            session_workflow.run_session(args)
+        (output/'session.json').write_bytes(saved_plan)
+        code, output, plan, jobs = self.execute_session(args)
+        self.assertEqual(code,0)
+        self.assertEqual(plan['status'],'completed')
+        self.assertEqual(plan['session_id'],'shared-session-77')
+        self.assertEqual(plan['session_close_status'],'closed_to_new_jobs')
+        self.assertEqual(plan['max_time_seconds'],1200)
+        self.assertEqual(plan['max_ibm_jobs'],15)
+        saved_jobs=[]
+        for entry, count in zip(plan['experiments'], [1,2]):
+            folder=output / entry['folder']
+            manifest, matrices=workflow.load_returned_run(folder)
+            self.assertEqual(manifest['accepted_trials'],count)
+            self.assertEqual(manifest['session_id'],'shared-session-77')
+            self.assertEqual(len(matrices),1)
+            for record in manifest['trial_results']:
+                result=json.loads((folder/record['file']).read_text())
+                self.assertEqual(result['session_id'],'shared-session-77')
+                self.assertEqual(result['parameter_training'],'IBM QPU sampling')
+                self.assertIsNone(result['aer_noise'])
+                self.assertEqual([j['phase'] for j in result['jobs']],['training']*result['evaluations']+['final'])
+                self.assertTrue(all(j['session_id']=='shared-session-77' for j in result['jobs']))
+                saved_jobs.extend(j['job_id'] for j in result['jobs'])
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(workflow.evaluate(folder,self.root/'inference'),0)
+        self.assertEqual(saved_jobs,[job.job_id() for job in jobs])
+        with self.assertRaisesRegex(ValueError,'not automatically resubmitted'):
+            session_workflow.run_session(args)
+
+    def test_session_failure_preserves_completed_experiment_and_pending_job(self):
+        args=self.session_plan()
+        # Four training evaluations plus final sampling complete the first dataset.
+        code, output, plan, jobs=self.execute_session(args,fail_job=5)
+        self.assertEqual(code,1)
+        self.assertEqual(plan['status'],'failed')
+        self.assertEqual(plan['session_close_status'],'closed_to_new_jobs')
+        first,_=workflow.load_returned_run(output/'01_wetgrass_100')
+        self.assertEqual(first['accepted_trials'],1)
+        second=json.loads((output/'02_nhanes/run.json').read_text())
+        self.assertEqual(second['status'],'failed')
+        result=json.loads((output/'02_nhanes/trial_1.json').read_text())
+        self.assertEqual(result['jobs'][-1]['job_id'],'session-job-5')
+        self.assertEqual(result['jobs'][-1]['session_id'],'shared-session-77')
+        self.assertEqual(len(jobs),6)
+        with ZipFile(output.with_suffix('.zip')) as bundle:
+            self.assertIsNone(bundle.testzip())
+            self.assertTrue(any(n.endswith('/02_nhanes/trial_1.json') for n in bundle.namelist()))
+
+    def test_unavailable_session_does_not_fall_back_to_ordinary_jobs(self):
+        code, output, plan, jobs=self.execute_session(self.session_plan(),deny_session=True)
+        self.assertEqual(code,1)
+        self.assertEqual(plan['status'],'failed')
+        self.assertIn('does not support sessions',plan['error'])
+        self.assertEqual(jobs,[])
+        self.assertEqual(list(output.glob('*/trial_*.json')),[])
+
     def test_preparation_preserves_all_configured_dataset_domains(self):
         expected = {'wetgrass_100': (100,[2]*4), 'wetgrass_10000': (10000,[2]*4),
                     'market_basket_100': (100,[2]*6), 'market_basket_10000': (10000,[2]*6),

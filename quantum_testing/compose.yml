@@ -1,6 +1,6 @@
 # Optional testing only. Start from the repository root with --env-file .env.
 services:
-  learn:
+  learn: &quantum_hardware
     build:
       context: ..
       dockerfile: docker/app/Dockerfile
@@ -16,6 +16,10 @@ services:
       - ../results/quantum_testing:/workspace/results/quantum_testing
     secrets:
       - ibm_api_key
+
+  session:
+    <<: *quantum_hardware
+    entrypoint: ["python", "quantum_testing/run.py", "session"]
 
 secrets:
   ibm_api_key:

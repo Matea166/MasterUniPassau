@@ -16,6 +16,15 @@ An adjacency matrix describes the BN structure; its probability tables are fitte
 later on your computer. Matrix rows are parents, columns are children, and
 `matrix[i][j] == 1` means `columns[i] -> columns[j]`.
 
+## Many experiments with one shared session
+
+For the professor's full experiment list, use the
+[shared-session workflow](SESSION.md). It prepares all QUBOs and compiles the
+parameterized circuits before opening **one IBM session for all datasets and
+trials**. All optimization measurements and final sampling use the QPU.
+
+The `learn` command documented below retains ordinary job mode for one dataset.
+
 ## Preview without credentials or hardware
 
 Run from the repository root. These commands build the existing app image but

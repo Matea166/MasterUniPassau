@@ -49,9 +49,8 @@ def write_result(path, result):
     path.write_text(json.dumps(result, indent=2) + "\n")
 
 
-def prepare_ibm(circuit, backend_name, seed, api_key_file=None, instance=None):
-    from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
-    from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2
+def select_ibm_backend(min_num_qubits, backend_name="auto", api_key_file=None, instance=None):
+    from qiskit_ibm_runtime import QiskitRuntimeService
 
     account = {"instance": instance} if instance else {}
     if api_key_file:
@@ -62,19 +61,34 @@ def prepare_ibm(circuit, backend_name, seed, api_key_file=None, instance=None):
     service = QiskitRuntimeService(**account)
     if backend_name == "auto":
         backend = service.least_busy(operational=True, simulator=False,
-                                     min_num_qubits=circuit.num_qubits)
+                                     min_num_qubits=min_num_qubits)
     else:
         backend = service.backend(backend_name)
+    if min_num_qubits > backend.num_qubits:
+        raise ValueError("The selected IBM backend has too few qubits.")
+    return backend
+
+
+def compile_ibm(circuit, backend, seed):
+    from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
+
     if circuit.num_qubits > backend.num_qubits:
         raise ValueError("The selected IBM backend has too few qubits.")
     pm = generate_preset_pass_manager(backend=backend, optimization_level=1,
                                       seed_transpiler=seed)
     isa_qc = pm.run(circuit)
-    sampler = SamplerV2(mode=backend)
     metadata = {"backend": backend.name,
                 "compiled_qubits": isa_qc.num_qubits, "depth": isa_qc.depth(),
                 "two_qubit_gates": sum(item.operation.num_qubits == 2 for item in isa_qc.data)}
-    return isa_qc, sampler, metadata
+    return isa_qc, metadata
+
+
+def prepare_ibm(circuit, backend_name, seed, api_key_file=None, instance=None):
+    from qiskit_ibm_runtime import SamplerV2
+
+    backend = select_ibm_backend(circuit.num_qubits, backend_name, api_key_file, instance)
+    isa_qc, metadata = compile_ibm(circuit, backend, seed)
+    return isa_qc, SamplerV2(mode=backend), metadata
 
 
 def sample_ibm(circuit, sampler, shots, backend_info, on_submit=None):
@@ -112,7 +126,7 @@ def sample_ibm(circuit, sampler, shots, backend_info, on_submit=None):
 
 def solve(Q, reps=1, shots=1024, maxiter=30, seed=42,
           sample_validator=None, ibm_backend=None, on_submit=None, final_shots=None,
-          ibm_api_key_file=None, ibm_instance=None):
+          ibm_api_key_file=None, ibm_instance=None, ibm_execution=None):
     from scipy.optimize import minimize
 
     Q = np.asarray(Q, dtype=float)
@@ -122,14 +136,21 @@ def solve(Q, reps=1, shots=1024, maxiter=30, seed=42,
         raise ValueError("Repetitions and shots must be positive.")
     if maxiter < 2 * reps + 2:
         raise ValueError("COBYLA needs at least 2 * reps + 2 evaluations.")
-    circuit, angles, scale, offset = build_circuit(Q, reps)
+    if ibm_execution is not None:
+        if not ibm_backend:
+            raise ValueError("A prepared IBM execution requires IBM hardware mode.")
+        compiled, angles, scale, offset, sampler, backend_info = ibm_execution
+        if compiled.num_clbits != len(Q) or len(angles) != 2 * reps:
+            raise ValueError("Prepared circuit does not match QUBO width or QAOA depth.")
+    else:
+        circuit, angles, scale, offset = build_circuit(Q, reps)
     noise_settings = None if ibm_backend else {"model": "none"}
     training = "IBM QPU sampling" if ibm_backend else "ideal Aer simulation"
     started = perf_counter()
-    if ibm_backend:
+    if ibm_backend and ibm_execution is None:
         compiled, sampler, backend_info = prepare_ibm(
             circuit, ibm_backend, seed, api_key_file=ibm_api_key_file, instance=ibm_instance)
-    else:
+    elif not ibm_backend:
         # Aer is an explicit local testing mode; IBM execution never enters here.
         from qiskit import transpile
         from qiskit_aer import AerSimulator
