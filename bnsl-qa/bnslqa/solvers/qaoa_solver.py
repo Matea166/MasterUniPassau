@@ -46,7 +46,9 @@ def sample_bits(bitstring, width):
 def write_result(path, result):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(result, indent=2) + "\n")
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(result, indent=2) + "\n")
+    temporary.replace(path)
 
 
 def select_ibm_backend(min_num_qubits, backend_name="auto", api_key_file=None, instance=None):
@@ -126,7 +128,7 @@ def sample_ibm(circuit, sampler, shots, backend_info, on_submit=None):
 
 def solve(Q, reps=1, shots=1024, maxiter=30, seed=42,
           sample_validator=None, ibm_backend=None, on_submit=None, final_shots=None,
-          ibm_api_key_file=None, ibm_instance=None, ibm_execution=None):
+          ibm_api_key_file=None, ibm_instance=None, ibm_execution=None, on_checkpoint=None):
     from scipy.optimize import minimize
 
     Q = np.asarray(Q, dtype=float)
@@ -169,6 +171,15 @@ def solve(Q, reps=1, shots=1024, maxiter=30, seed=42,
     fraction = (np.arange(reps) + 0.5) / reps
     initial = np.concatenate([fraction, -(1 - fraction)])
 
+    def progress(values):
+        return {"execution": jobs[-1], "jobs": jobs, "angles": values.tolist(),
+                "parameter_order": [parameter.name for parameter in angles],
+                "initialization": "linear_ramp", "initial_angles": initial.tolist(),
+                "seed": seed, "reps": reps, "shots_per_evaluation": shots,
+                "max_evaluations": maxiter, "max_ibm_jobs": maxiter + 1,
+                "training_shots": shots * len(history), "final_shots": final_shots,
+                "history": history, "parameter_training": training, "aer_noise": noise_settings}
+
     def measure(values, shot_count, phase):
         bound = compiled.assign_parameters(dict(zip(angles, values)))
         if not ibm_backend:
@@ -178,15 +189,7 @@ def solve(Q, reps=1, shots=1024, maxiter=30, seed=42,
         def submitted(metadata):
             jobs.append(dict(metadata, phase=phase, evaluation=evaluation, status="submitted"))
             if on_submit:
-                on_submit({"execution": jobs[-1], "jobs": jobs,
-                           "angles": values.tolist(),
-                           "parameter_order": [parameter.name for parameter in angles],
-                           "initialization": "linear_ramp", "initial_angles": initial.tolist(),
-                           "seed": seed, "reps": reps, "shots_per_evaluation": shots,
-                           "max_evaluations": maxiter, "max_ibm_jobs": maxiter + 1,
-                           "training_shots": shots * len(history), "final_shots": final_shots,
-                           "history": history, "parameter_training": training,
-                           "aer_noise": noise_settings})
+                on_submit(progress(values))
 
         counts, metadata = sample_ibm(bound, sampler, shot_count, backend_info, submitted)
         jobs[-1].update(metadata, status="completed")
@@ -196,15 +199,19 @@ def solve(Q, reps=1, shots=1024, maxiter=30, seed=42,
         counts = measure(values, shots, "training")
         energy = sum(count * float((bits := sample_bits(key, len(Q))) @ Q @ bits)
                      for key, count in counts.items()) / sum(counts.values())
-        history.append({"mean_energy": energy, "angles": values.tolist(),
+        history.append({"mean_energy": energy, "angles": values.tolist(), "counts": counts,
                         **({"job_id": jobs[-1]["job_id"]} if ibm_backend else {})})
         if energy < best["value"]:
             best.update(value=energy, angles=values.copy())
+        if ibm_backend and on_checkpoint:
+            on_checkpoint(progress(values))
         return (energy - offset) / scale
 
     optimization = minimize(objective, initial, method="COBYLA", options={"maxiter": maxiter})
     training_seconds = perf_counter() - started
     counts = measure(best["angles"], final_shots, "final")
+    if ibm_backend and on_checkpoint:
+        on_checkpoint(dict(progress(best["angles"]), counts=counts))
     execution = dict(jobs[-1]) if ibm_backend else backend_info
     candidates = []
     for bitstring, count in counts.items():
@@ -290,7 +297,8 @@ def main(args):
                    sample_validator=lambda bits: sample_violations(bits, indices, n),
                    ibm_backend=(args.ibm_backend or "auto") if args.qaoa_backend == "ibm" else None,
                    on_submit=on_submit, final_shots=args.final_shots,
-                   ibm_api_key_file=args.ibm_api_key_file, ibm_instance=args.ibm_instance)
+                   ibm_api_key_file=args.ibm_api_key_file, ibm_instance=args.ibm_instance,
+                   on_checkpoint=lambda data: write_result(output, dict(metadata, status="running", **data)))
     result["adjacency_matrix"] = None
     if result["best_bits"] is not None:
         adjacency = np.zeros((n, n), dtype=int)

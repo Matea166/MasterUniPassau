@@ -37,6 +37,7 @@ def main():
     session.add_argument('--dry-run', action='store_true', help='Prepare all datasets/QUBOs without IBM access')
     infer = commands.add_parser('evaluate', help='Returned run folder -> existing cardinality estimators; no quantum jobs')
     infer.add_argument('--run', type=Path, required=True, help='Extracted run folder containing run.json')
+    infer.add_argument('--allow-partial', action='store_true', help='Evaluate accepted graphs from a failed run; label output as partial')
     infer.add_argument('--output-dir', type=Path, default=ROOT / 'results/quantum_testing')
     install = commands.add_parser('stage', help='Import a returned run into the existing previous-matrices menu')
     install.add_argument('--run', type=Path, required=True)
@@ -54,7 +55,7 @@ def main():
         return learn(args)
     if args.command == 'stage':
         return stage(args.run)
-    return evaluate(args.run, args.output_dir)
+    return evaluate(args.run, args.output_dir, allow_partial=args.allow_partial)
 
 
 if __name__ == '__main__':

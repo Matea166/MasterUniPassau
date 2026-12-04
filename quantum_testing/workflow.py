@@ -96,12 +96,43 @@ def prepare_dataset(experiment, output):
     # Snapshot the CSV and workload used for later inference on another computer.
     shutil.copyfile(ROOT / f'workloads/{family}.csv', output / 'workload.csv')
     width = n * (n - 1) + 2 * n + n * (n - 1) // 2
+    save_encoding(output, family, columns, states)
     return dict(experiment=experiment, family=family, csv_name=csv_name,
                 columns=columns, states=states, rows=len(examples), qubits=width,
                 matrix_convention='row = parent, column = child; 1 means parent -> child',
                 files_sha256={name: digest(output / name) for name in
-                              ['dataset.csv', 'solver_input.txt', 'workload.csv']})
+                              ['dataset.csv', 'solver_input.txt', 'workload.csv', 'encoding.json']})
 
+
+
+def save_encoding(output, family, columns, states):
+    """Snapshot the production code-to-category/group definitions for the handoff."""
+    import pandas as pd
+
+    mapping = dict(columns=columns, state_counts=states, variables={})
+    if family == 'nhanes':
+        from bnsl.datasets.grouping_nhanes import category_mappings, BMI_BINS
+        categories = category_mappings(pd.read_csv(output / 'dataset.csv'))
+        for column, values in categories.items():
+            mapping['variables'][column] = dict(state_values={str(code): value.item() if hasattr(value,'item') else value
+                                                            for code,value in values.items()})
+        mapping['variables']['BMXBMI'] = dict(interval='left inclusive, right exclusive',
+            groups={str(code): [left,right] for code,(left,right) in enumerate(zip(BMI_BINS,BMI_BINS[1:]))})
+    elif family == 'tpcds_store_sales':
+        import math
+        from bnsl.datasets.grouping_tpcds import DOMAINS
+        bound = lambda value: str(value) if math.isinf(value) else value
+        for column,(scale,groups) in DOMAINS.items():
+            mapping['variables'][column] = dict(scale=scale, interval='inclusive scaled-integer bounds',
+                groups={str(code): [bound(left),bound(right)] for code,(left,right) in enumerate(groups)},
+                missing_state=len(groups))
+    elif family == 'wetgrass':
+        problem=json.loads((ROOT/'bnsl-qa/problems/WetGrass.json').read_text())
+        for column,variable in zip(columns,problem['variables'].values()):
+            mapping['variables'][column] = dict(state_values=dict(enumerate(variable['states'])))
+    else:
+        mapping['variables']={column: dict(state_values={0:0,1:1}) for column in columns}
+    write_json(output/'encoding.json',mapping)
 
 def validate_matrix(matrix, n):
     import networkx as nx
@@ -214,7 +245,7 @@ def learn(args):
     return 0 if manifest['status'] in ('planned', 'completed', 'completed_with_rejections') else 1
 
 
-def evaluate(run, output_dir):
+def evaluate(run, output_dir, allow_partial=False):
     """Reuse the production estimators, never a solver or quantum service."""
     import numpy as np
     import pandas as pd
@@ -222,7 +253,7 @@ def evaluate(run, output_dir):
     from bnsl.workloads import load_queries
     from scripts.summarize_results import modal_estimate
 
-    manifest, matrices = load_returned_run(run)
+    manifest, matrices = load_returned_run(run, allow_partial=allow_partial)
     info = manifest['data']
     ce = estimator(info['family'])
     raw, encoded = ce.load_data(run / 'dataset.csv')
@@ -238,8 +269,11 @@ def evaluate(run, output_dir):
         if not all(np.isfinite(value) and value >= 0 for value in estimates):
             raise ValueError('Inference returned invalid cardinalities.')
         values.append(estimates)
-    output = output_dir.resolve() / f'{run.name}_inference_{time_ns()}'
+    suffix = 'partial_inference' if manifest['status']=='failed' else 'inference'
+    output = output_dir.resolve() / f'{run.name}_{suffix}_{time_ns()}'
     output.mkdir(parents=True)
+    if manifest['status']=='failed':
+        (output/'PARTIAL.md').write_text(f"Partial results: {manifest['accepted_trials']} accepted trials out of {manifest['trials']} planned. The source experiment failed; only validated accepted graphs were evaluated.\n")
     merged = pd.DataFrame({'query_sql': [sql for sql, _ in queries]})
     for index, estimates in enumerate(values, 1):
         frame = pd.DataFrame({'query_sql': merged['query_sql'], 'estimated_cardinality': estimates})
@@ -252,16 +286,19 @@ def evaluate(run, output_dir):
         output / 'stable_cardinalities.csv', index=False)
     shutil.copyfile(run / 'unique_adjacency_matrix.txt', output / 'unique_adjacency_matrix.txt')
     write_json(output / 'inference.json', dict(source_run=str(run), dataset=info,
-                                            unique_graphs=len(matrices), quantum_jobs=0))
+        source_status=manifest['status'], partial=manifest['status']=='failed',
+        planned_trials=manifest['trials'], accepted_trials=manifest.get('accepted_trials'),
+        unique_graphs=len(matrices), quantum_jobs=0))
     print(f'Cardinalities: {output / "final_queries_cardinality.csv"}')
     return 0
 
 
-def load_returned_run(run):
+def load_returned_run(run, allow_partial=False):
     """Check artifact identity and graph validity before any import writes."""
     run = run.resolve()
     manifest = json.loads((run / 'run.json').read_text())
-    if manifest['status'] not in ('completed', 'completed_with_rejections'):
+    partial = allow_partial and manifest['status']=='failed' and manifest.get('accepted_trials',0)>0
+    if manifest['status'] not in ('completed', 'completed_with_rejections') and not partial:
         raise ValueError(f"Run is {manifest['status']}; only completed learning runs can be evaluated.")
     info = manifest['data']
     for name, expected in info['files_sha256'].items():

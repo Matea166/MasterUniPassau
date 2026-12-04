@@ -228,27 +228,59 @@ class QuantumHandoffTests(unittest.TestCase):
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(workflow.evaluate(folder,self.root/'inference'),0)
         self.assertEqual(saved_jobs,[job.job_id() for job in jobs])
+        events=[json.loads(line) for line in (output/'events.jsonl').read_text().splitlines()]
+        self.assertEqual([e['job_id'] for e in events if e['event']=='job_completed'],saved_jobs)
+        self.assertEqual(json.loads((output/'summary.json').read_text())['status'],'completed')
+        self.assertTrue((output/'SUMMARY.md').is_file())
+        mapping=json.loads((output/'02_nhanes/encoding.json').read_text())
+        self.assertEqual(mapping['variables']['BMXBMI']['groups']['2'],[25.,30.])
         with self.assertRaisesRegex(ValueError,'not automatically resubmitted'):
             session_workflow.run_session(args)
 
     def test_session_failure_preserves_completed_experiment_and_pending_job(self):
         args=self.session_plan()
-        # Four training evaluations plus final sampling complete the first dataset.
-        code, output, plan, jobs=self.execute_session(args,fail_job=5)
+        # Complete WetGrass and one NHANES trial, then fail retrieval on the
+        # third training evaluation of NHANES trial two.
+        code, output, plan, jobs=self.execute_session(args,fail_job=12)
         self.assertEqual(code,1)
         self.assertEqual(plan['status'],'failed')
         self.assertEqual(plan['session_close_status'],'closed_to_new_jobs')
         first,_=workflow.load_returned_run(output/'01_wetgrass_100')
         self.assertEqual(first['accepted_trials'],1)
-        second=json.loads((output/'02_nhanes/run.json').read_text())
+        child=output/'02_nhanes'
+        second=json.loads((child/'run.json').read_text())
         self.assertEqual(second['status'],'failed')
-        result=json.loads((output/'02_nhanes/trial_1.json').read_text())
-        self.assertEqual(result['jobs'][-1]['job_id'],'session-job-5')
+        self.assertEqual(second['accepted_trials'],1)
+        result=json.loads((child/'trial_2.json').read_text())
+        self.assertEqual(result['status'],'failed')
+        self.assertEqual(result['jobs'][-1]['job_id'],'session-job-12')
+        self.assertEqual(result['jobs'][-1]['result_status'],'unavailable')
         self.assertEqual(result['jobs'][-1]['session_id'],'shared-session-77')
-        self.assertEqual(len(jobs),6)
+        self.assertEqual(len(result['history']),2)
+        self.assertEqual([sum(h['counts'].values()) for h in result['history']],[32,32])
+        self.assertEqual(len(jobs),13)
+        report=json.loads((output/'failure.json').read_text())
+        self.assertEqual((report['experiment'],report['trial'],report['job_id']),('02_nhanes',2,'session-job-12'))
+        self.assertIn('session expired',report['message'])
+        self.assertIn('RuntimeError',(output/'failure.log').read_text())
+        totals=json.loads((output/'summary.json').read_text())
+        self.assertEqual(totals['experiments'][1]['accepted'],1)
+        self.assertEqual(totals['experiments'][1]['failed'],1)
+        with self.assertRaisesRegex(ValueError,'failed'):
+            workflow.evaluate(child,self.root/'rejected-inference')
+        self.assertFalse((self.root/'rejected-inference').exists())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(workflow.evaluate(child,self.root/'partial-inference',allow_partial=True),0)
+        inference=json.loads(next((self.root/'partial-inference').glob('*/inference.json')).read_text())
+        self.assertTrue(inference['partial'])
+        self.assertEqual(inference['source_status'],'failed')
+        self.assertEqual(inference['planned_trials'],2)
+        self.assertEqual(inference['accepted_trials'],1)
         with ZipFile(output.with_suffix('.zip')) as bundle:
             self.assertIsNone(bundle.testzip())
-            self.assertTrue(any(n.endswith('/02_nhanes/trial_1.json') for n in bundle.namelist()))
+            self.assertTrue(any(n.endswith('/02_nhanes/trial_2.json') for n in bundle.namelist()))
+            self.assertTrue(any(n.endswith('/failure.log') for n in bundle.namelist()))
+            self.assertTrue(any(n.endswith('/02_nhanes/encoding.json') for n in bundle.namelist()))
 
     def test_unavailable_session_does_not_fall_back_to_ordinary_jobs(self):
         code, output, plan, jobs=self.execute_session(self.session_plan(),deny_session=True)

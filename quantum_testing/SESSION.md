@@ -123,7 +123,8 @@ Use `stage --run <child-folder>` in the regular persistent app container to make
 that child's matrices available in the existing previous-matrices menu. Details
 are in the testing README. Neither local evaluation nor staging submits QPU jobs.
 A child with status `failed` or `no_valid_graph` is preserved for inspection and
-cannot be automatically imported as a successful experiment.
+cannot be automatically imported as a successful experiment. Explicit partial
+evaluation of previously accepted graphs is described below.
 
 ## Verification
 
@@ -133,3 +134,46 @@ preparation without IBM access, QUBO checksum rejection, completed-result
 preservation, submitted-job recovery information and session cleanup on failure.
 These checks mock IBM service/session/sampler boundaries and do not validate an
 actual account, queue delay or physical hardware performance.
+
+## Logs and what to return
+
+Logging is local only. Each submitted and completed job is recorded in
+`events.jsonl` with a UTC timestamp, experiment/trial, session ID, job ID and
+training/final phase. `SUMMARY.md` and `summary.json` report accepted, rejected,
+failed and unstarted trials. A provider error stops execution and returns a
+nonzero exit status; `failure.json` and `failure.log` identify the last known job
+and preserve the error and traceback. A failed result retrieval is labelled as
+unavailable; it does not assert that the IBM job itself failed.
+
+Each experiment also retains:
+
+- `dataset.csv`, `solver_input.txt`, `encoding.json` and `workload.csv`: exact
+  data, encoded observations, category/bin mappings, column order and queries.
+- `qubo.npy`, checksums, software versions and source hashes.
+- `trial_<n>_compiled.qpy`: the parameterized circuit compiled for the backend.
+- `trial_<n>.json`: submitted/completed job information, measurement counts,
+  optimizer angles and energies, final counts, constraint checks and the
+  accepted adjacency matrix when available.
+- `trial_<n>.log`, preparation/compilation logs and the accepted matrix files.
+
+Progress is written after job submissions, completed evaluations and completed
+trials. Reports and the ZIP are generated on normal completion and handled
+failures. For an abrupt process kill, machine shutdown or storage failure, the
+latest written folder may be available without a finished report/ZIP; retain
+that folder. Keep the host-mounted `results/quantum_testing/` directory.
+Return the complete ZIP/folder, including successful experiments from failed
+sessions. It contains the inputs needed to fit probability tables locally; the
+professor does not perform cardinality estimation.
+
+A failed experiment can still contain accepted graphs from earlier trials.
+Default evaluation refuses to treat it as a completed experiment. After reviewing
+its failure report, explicitly evaluate those saved accepted graphs with:
+
+```bash
+docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate --run /workspace/results/quantum_testing/session_<id>/02_nhanes --allow-partial
+```
+
+These outputs go to a `partial_inference` folder with `PARTIAL.md` and an
+`inference.json` recording the source failure, planned/accepted trial counts and
+`partial: true`. Rejected and failed trials supply no graph. The original run
+status remains failed. This does not resume optimization or submit hardware jobs.

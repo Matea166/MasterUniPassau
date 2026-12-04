@@ -3,6 +3,8 @@ from contextlib import redirect_stdout, redirect_stderr
 from datetime import datetime, timezone
 import json
 import hashlib
+from importlib.metadata import version
+import platform
 from pathlib import Path
 import sys
 from time import time_ns
@@ -14,6 +16,7 @@ import torch
 from quantum_testing.workflow import (
     ROOT, EXPERIMENTS, digest, write_json, prepare_dataset, export_matrices, validate_matrix,
 )
+from quantum_testing.run_reports import event, failure_report, summary
 from bnslqa.solvers import qaoa_solver
 from bnslqa.solvers.qubo_matrix import calcQUBOMatrix
 from bnslqa.solvers.solver_utils import getData, sample_violations
@@ -53,6 +56,7 @@ def prepare_plan(path, output_dir):
                 status='preparing', created_at_utc=datetime.now(timezone.utc).isoformat(),
                 experiments=[], session_id=None)
     write_json(output / 'session.json', plan)
+    event(output, 'preparation_started')
     try:
         for index, config in enumerate(settings, 1):
             folder = output / f"{index:02d}_{config['dataset']}"
@@ -71,23 +75,32 @@ def prepare_plan(path, output_dir):
                            qubo_coefficient_dtype=str(matrix.dtype))
             manifest = dict(schema_version=1, purpose='hardware testing only', status='prepared',
                             backend='ibm', execution_mode='session', data=data,
+                            python=platform.python_version(),
+                            versions={name:version(name) for name in ['qiskit','qiskit-ibm-runtime','numpy','scipy','torch','pgmpy']},
                             trials=config['trials'], depth=config['depth'], max_evaluations=config['maxiter'],
                             shots=config['shots'], final_shots=config['final_shots'], seed=config['seed'],
                             max_ibm_jobs=config['trials'] * (config['maxiter'] + 1),
                             source_sha256={str(p.relative_to(ROOT)): digest(p) for p in [
                                 *sorted((ROOT / 'bnsl-qa/bnslqa').rglob('*.py')),
-                                ROOT / 'quantum_testing/workflow.py', Path(__file__).resolve()]},
+                                ROOT / 'quantum_testing/workflow.py', ROOT / 'quantum_testing/run_reports.py',
+                                ROOT / 'bnsl/datasets/grouping_nhanes.py', ROOT / 'bnsl/datasets/grouping_tpcds.py',
+                                Path(__file__).resolve()]},
                             problem=problem, trial_results=[])
             checkpoint(folder, manifest, [])
             plan['experiments'].append(dict(folder=folder.name, settings=config))
+            event(output, 'experiment_prepared', experiment=folder.name)
             write_json(output / 'session.json', plan)
         plan['max_ibm_jobs'] = sum(c['trials'] * (c['maxiter'] + 1) for c in settings)
         plan['status'] = 'prepared'
     except (Exception, KeyboardInterrupt) as error:
         plan.update(status='failed', error=str(error))
+        failure_report(output, plan, error, stage='preparation')
         raise
     finally:
         write_json(output / 'session.json', plan)
+        summary(output, plan)
+        if plan['status']=='failed':
+            archive(output)
     return output
 
 
@@ -149,6 +162,7 @@ def run_session(args):
     plan, items = read_prepared(output)
     plan['requested_max_time_seconds'] = args.max_time
     write_json(output / 'session.json', plan)
+    summary(output, plan)
     if args.dry_run:
         print(f"Prepared {len(items)} experiments; at most {plan['max_ibm_jobs']} IBM jobs; no authentication or submission.")
         archive(output)
@@ -160,8 +174,10 @@ def run_session(args):
     plan.update(status='compiling', max_time_seconds=args.max_time,
                 started_at_utc=datetime.now(timezone.utc).isoformat())
     write_json(output / 'session.json', plan)
+    event(output, 'compilation_started')
     try:
         from qiskit_ibm_runtime import Session, SamplerV2
+        from qiskit import qpy
 
         if args.ibm_api_key_file:
             token = args.ibm_api_key_file.read_text().strip()
@@ -179,7 +195,11 @@ def run_session(args):
                     seed = config['seed'] + trial - 1
                     circuit, angles, scale, offset = qaoa_solver.build_circuit(Q, config['depth'])
                     compiled, info = qaoa_solver.compile_ibm(circuit, backend, seed)
-                    manifest['compiled_trials'].append(dict(trial=trial, seed=seed, **info))
+                    circuit_file = folder / f'trial_{trial}_compiled.qpy'
+                    with circuit_file.open('wb') as handle:
+                        qpy.dump(compiled, handle)
+                    manifest['compiled_trials'].append(dict(trial=trial, seed=seed,
+                        circuit_file=circuit_file.name, circuit_sha256=digest(circuit_file), **info))
                     prepared.append((folder, manifest, config, Q, trial, compiled, angles, scale, offset, info))
                 checkpoint(folder, manifest, [])
             plan['status'] = 'opening_session'
@@ -191,6 +211,7 @@ def run_session(args):
             plan['status'] = 'running'
             write_json(output / 'session.json', plan)
             print(f"Shared IBM session: {plan['session_id']} on {backend.name}", file=console, flush=True)
+            event(output, 'session_opened', session_id=plan['session_id'], backend=backend.name)
             sampler = SamplerV2(mode=session)
             graphs = {str(folder): [] for folder, _, _, _ in items}
             for folder, manifest, config, Q, trial, compiled, angles, scale, offset, info in prepared:
@@ -203,6 +224,7 @@ def run_session(args):
                 write_json(folder / 'run.json', manifest)
                 plan['current_trial'] = dict(folder=folder.name, trial=trial)
                 write_json(output / 'session.json', plan)
+                event(output, 'trial_started', experiment=folder.name, trial=trial, session_id=plan['session_id'])
                 metadata = dict(dataset=manifest['problem']['dataset'],
                     dataset_sha256=manifest['data']['files_sha256']['solver_input.txt'],
                     qubo_sha256=manifest['problem']['qubo_sha256'],
@@ -212,7 +234,21 @@ def run_session(args):
                 result_path = folder / record['file']
                 def submitted(job):
                     qaoa_solver.write_result(result_path, dict(metadata, status='submitted', **job))
-                    print(f"IBM session {plan['session_id']}; job {job['execution']['job_id']}", flush=True)
+                    latest = job['execution']
+                    record['last_job_id'] = latest['job_id']
+                    write_json(folder / 'run.json', manifest)
+                    event(output, 'job_submitted', experiment=folder.name, trial=trial,
+                          session_id=plan['session_id'], job_id=latest['job_id'],
+                          phase=latest['phase'], evaluation=latest['evaluation'])
+                    print(f"IBM session {plan['session_id']}; job {latest['job_id']}", flush=True)
+                def completed(job):
+                    qaoa_solver.write_result(result_path, dict(metadata, status='running', **job))
+                    latest = job['execution']
+                    record['last_completed_job_id'] = latest['job_id']
+                    write_json(folder / 'run.json', manifest)
+                    event(output, 'job_completed', experiment=folder.name, trial=trial,
+                          session_id=plan['session_id'], job_id=latest['job_id'],
+                          phase=latest['phase'], evaluation=latest['evaluation'])
                 info = dict(info, execution_mode='session', session_id=plan['session_id'])
                 indices = [tuple(x) for x in manifest['problem']['variable_order']]
                 n = len(manifest['data']['columns'])
@@ -220,7 +256,7 @@ def run_session(args):
                     result = qaoa_solver.solve(Q, reps=config['depth'], maxiter=config['maxiter'],
                         shots=config['shots'], final_shots=config['final_shots'], seed=record['seed'],
                         sample_validator=lambda bits: sample_violations(bits, indices, n),
-                        ibm_backend=backend.name, on_submit=submitted,
+                        ibm_backend=backend.name, on_submit=submitted, on_checkpoint=completed,
                         ibm_execution=(compiled, angles, scale, offset, sampler, info))
                 result.update(metadata, adjacency_matrix=None)
                 if result['best_bits'] is not None:
@@ -237,6 +273,9 @@ def run_session(args):
                     manifest['status'] = ('completed' if count == config['trials'] else
                         'completed_with_rejections' if count else 'no_valid_graph')
                 checkpoint(folder, manifest, graphs[str(folder)])
+                event(output, 'trial_finished', experiment=folder.name, trial=trial, status=result['status'],
+                      violations=result['constraint_violations'])
+                summary(output, plan)
                 print(f"{folder.name}: trial {trial} {result['status']}", file=console, flush=True)
                 current = None
             accepted = sum(manifest['accepted_trials'] for _, manifest, _, _ in items)
@@ -245,24 +284,26 @@ def run_session(args):
                              'completed_with_rejections' if accepted else 'no_valid_graph')
     except (Exception, KeyboardInterrupt) as error:
         plan.update(status='failed', error=str(error).replace(token, '[REDACTED]') if token else str(error))
-        if current:
-            folder, manifest = current
-            manifest['status'] = 'failed'
-            manifest['trial_results'][-1]['status'] = 'failed'
-            write_json(folder / 'run.json', manifest)
+        failure_report(output, plan, error, current=current, token=token)
     finally:
         if session is not None:
             try:
                 session.close()
                 plan['session_close_status'] = 'closed_to_new_jobs'
+                event(output, 'session_closed_to_new_jobs', session_id=plan.get('session_id'))
             except Exception as error:
                 plan.update(status='failed', session_close_status='close_failed',
                             close_error=str(error).replace(token, '[REDACTED]') if token else str(error))
+                event(output, 'session_close_failed', message=plan['close_error'])
+                if not (output/'failure.json').is_file():
+                    failure_report(output, plan, error, token=token, stage='session_close')
         if token:
             for path in list(output.rglob('*.log')) + list(output.rglob('*.json')):
                 path.write_text(path.read_text().replace(token, '[REDACTED]'))
         plan['finished_at_utc'] = datetime.now(timezone.utc).isoformat()
         write_json(output / 'session.json', plan)
+        summary(output, plan)
+        event(output, 'run_finished', status=plan['status'])
         archive(output)
     print(f"Status: {plan['status']}; session: {plan.get('session_id')}; return ZIP: {output.with_suffix('.zip')}")
     if plan.get('error'):

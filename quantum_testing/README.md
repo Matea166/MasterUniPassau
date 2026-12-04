@@ -83,7 +83,7 @@ preserved. The bundle includes:
 | File | Contents |
 |---|---|
 | `run.json` | Dataset/columns/states, settings, hashes, trial statuses |
-| `dataset.csv`, `solver_input.txt` | Exact data snapshots |
+| `dataset.csv`, `solver_input.txt`, `encoding.json` | Exact data snapshots and state mappings |
 | `workload.csv` | Snapshot for later local evaluation; not run by the professor |
 | `trial_<n>.json` | Counts, energy, angles, graph, constraints and IBM job IDs |
 | `trial_<n>.log` | Solver output |
@@ -98,7 +98,10 @@ before another submission; automatic resume/retrieval is not implemented.
 
 A successful return has status `completed` or `completed_with_rejections`, with at
 least one accepted graph. `no_valid_graph`, `failed` and `planned` bundles are
-not accepted by the local importer. A run can finish without a valid graph on
+not accepted by the local importer. For a shared-session experiment that fails after some successful trials,
+`evaluate --allow-partial` can explicitly evaluate its accepted graphs and labels
+the inference output as partial; see [session logging](SESSION.md#logs-and-what-to-return).
+A run can finish without a valid graph on
 noisy hardware; this is not silently replaced with a classical result.
 
 ## You: evaluate returned graphs locally
