@@ -73,3 +73,5 @@ docker compose -f quantum_testing/compose.local.yml run --build --rm local evalu
 ```
 
 This fits probabilities, estimates cardinalities and creates an HTML/CSV comparison with SA, SQA, PostgreSQL and Chow–Liu. It uses the completed comparison results in `results/<dataset>/` and verifies that their frozen inputs match. No solvers or IBM jobs run. The command prints the report's `index.html` path.
+
+For a stopped run, use a copy of the saved session folder instead of the ZIP and add `--allow-partial`. This evaluates only saved, validated graphs and labels incomplete experiments as partial; it does not resume IBM jobs.

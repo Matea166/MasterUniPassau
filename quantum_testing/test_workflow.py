@@ -12,6 +12,9 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
+# Resolve Aer's lazy sampler import before tests patch its simulator constructor.
+from qiskit_aer.primitives import SamplerV2 as _AerSamplerV2
+
 from quantum_testing import workflow
 from bnslqa.solvers import qaoa_solver
 
@@ -196,7 +199,17 @@ class QuantumHandoffTests(unittest.TestCase):
 
     def test_session_comparison_labels_skipped_and_explicit_partial_experiments(self):
         from quantum_testing.evaluation import evaluate_session
-        _, run, _ = self.execute(self.valid_sample)
+        checkpoint = self.root / 'interrupted_checkpoint'
+        def snapshot_second_trial(circuit, sampler, shots, metadata, submitted):
+            result = self.valid_sample(circuit, sampler, shots, metadata, submitted)
+            running = next(self.args.output_dir.glob('*/run.json')).parent
+            manifest = json.loads((running / 'run.json').read_text())
+            if len(manifest['trial_results']) == 2 and not checkpoint.exists():
+                # Snapshot actual persisted state while trial two is in flight,
+                # before learn's finalization can add anything to the artifact.
+                shutil.copytree(running, checkpoint)
+            return result
+        _, run, _ = self.execute(snapshot_second_trial)
         baselines = self.saved_comparison_results(run)
         session = self.returned_session(run, failed_child=True)
         with redirect_stdout(io.StringIO()):
@@ -215,6 +228,62 @@ class QuantumHandoffTests(unittest.TestCase):
         self.assertEqual(len(summary), 10)
         self.assertEqual({row['experiment'] for row in summary}, {'01_nhanes', '02_nhanes'})
         self.assertTrue((report / result['experiments'][1]['inference_folder'] / 'PARTIAL.md').is_file())
+
+        # A hard-stopped process cannot finalize its manifests. Recover only
+        # checkpointed accepted matrices, with explicit consent and partial labels.
+        session_file = session / 'session.json'
+        plan = json.loads(session_file.read_text())
+        plan['status'] = 'running'
+        workflow.write_json(session_file, plan)
+        child = session / '02_nhanes'
+        shutil.rmtree(child)
+        shutil.copytree(checkpoint, child)
+        rejected = self.root / 'interrupted_rejected'
+        with self.assertRaisesRegex(ValueError, 'Session has not finished'):
+            evaluate_session(session, baselines, rejected)
+        with self.assertRaisesRegex(ValueError, 'running'):
+            workflow.evaluate(child, rejected)
+        self.assertFalse(rejected.exists())
+        # The partial option must never turn a preparation preview into results.
+        plan['status'] = 'prepared'
+        workflow.write_json(session_file, plan)
+        with self.assertRaisesRegex(ValueError, 'Session has not finished'):
+            evaluate_session(session, baselines, rejected, allow_partial=True)
+        plan['status'] = 'running'
+        workflow.write_json(session_file, plan)
+        matrix_file = child / 'unique_adjacency_matrix.txt'
+        original = matrix_file.read_bytes()
+        matrix_file.write_bytes(original + b'\n')
+        with self.assertRaisesRegex(ValueError, 'checksum'):
+            evaluate_session(session, baselines, rejected, allow_partial=True)
+        self.assertFalse(rejected.exists())
+        matrix_file.write_bytes(original)
+        unchanged = {p: p.read_bytes() for folder in (session, baselines)
+                     for p in folder.rglob('*') if p.is_file()}
+        with patch.object(qaoa_solver, 'solve', side_effect=AssertionError('No learning during recovery')), \
+             patch('qiskit_ibm_runtime.QiskitRuntimeService', side_effect=AssertionError('No IBM access')), \
+             redirect_stdout(io.StringIO()):
+            recovered = evaluate_session(session, baselines, self.root / 'recovered', allow_partial=True)
+        result = json.loads((recovered / 'evaluation.json').read_text())
+        self.assertEqual(result['status'], 'completed_with_partial_results')
+        self.assertEqual(result['source_session_status'], 'running')
+        self.assertTrue(result['partial'])
+        self.assertEqual(result['quantum_jobs'], 0)
+        self.assertEqual([row['partial'] for row in result['experiments']], [False, True])
+        self.assertEqual(result['experiments'][1]['accepted_trials'], 1)
+        self.assertEqual(result['experiments'][1]['planned_trials'], 2)
+        inferred = recovered / result['experiments'][1]['inference_folder']
+        inference = json.loads((inferred / 'inference.json').read_text())
+        self.assertEqual(inference['source_status'], 'running')
+        self.assertTrue(inference['partial'])
+        self.assertTrue((inferred / 'PARTIAL.md').is_file())
+        with (recovered / 'cardinality_estimates.csv').open() as handle:
+            rows = list(csv.DictReader(handle))
+        self.assertEqual(len(rows), 40)
+        self.assertEqual({row['partial'] for row in rows if row['experiment']=='02_nhanes'}, {'True'})
+        self.assertAlmostEqual(float(next(row for row in rows if row['query_id']=='Q01')['qaoa_qerror']), 1)
+        for path, content in unchanged.items():
+            self.assertEqual(path.read_bytes(), content)
 
     def test_return_zip_rejects_paths_outside_the_session(self):
         from quantum_testing.evaluation import evaluate_session

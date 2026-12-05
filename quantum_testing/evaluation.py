@@ -118,7 +118,8 @@ def evaluate_session(source, baseline_results, output_dir, allow_partial=False):
         if output_dir == returned.resolve() or returned.resolve() in output_dir.parents:
             raise ValueError('Output directory must be outside the returned session.')
         session = json.loads((returned / 'session.json').read_text())
-        if session['status'] not in ('completed', 'completed_with_rejections', 'failed', 'no_valid_graph'):
+        interrupted = session['status'] == 'running' and allow_partial
+        if session['status'] not in ('completed', 'completed_with_rejections', 'failed', 'no_valid_graph') and not interrupted:
             raise ValueError('Session has not finished; use the returned execution results, not a preparation preview.')
         selected, records, names = [], [], set()
         for entry in session['experiments']:
@@ -131,7 +132,7 @@ def evaluate_session(source, baseline_results, output_dir, allow_partial=False):
                 raise ValueError('Invalid session experiment path.')
             manifest = json.loads((run / 'run.json').read_text())
             status = manifest['status']
-            partial = status == 'failed' and allow_partial and manifest.get('accepted_trials', 0) > 0
+            partial = status in ('failed', 'running') and allow_partial and manifest.get('accepted_trials', 0) > 0
             record = dict(experiment=name, dataset=manifest['data']['experiment'],
                           source_status=status, partial=partial,
                           planned_trials=manifest['trials'], accepted_trials=manifest.get('accepted_trials', 0))
@@ -151,6 +152,7 @@ def evaluate_session(source, baseline_results, output_dir, allow_partial=False):
         report = dict(status='running', source=str(source), source_session_status=session['status'],
                       session_id=session.get('session_id'), baseline_results=str(baseline_results),
                       quantum_jobs=0, experiments=records,
+                      partial=interrupted or any(r['partial'] for r in records),
                       source_archive_sha256=digest(source) if source.is_file() else None)
         write_json(output / 'evaluation.json', report)
         tables, statistics = [], []
@@ -182,7 +184,7 @@ def evaluate_session(source, baseline_results, output_dir, allow_partial=False):
             pd.concat(tables, ignore_index=True).to_csv(output / 'cardinality_estimates.csv', index=False)
             pd.concat(statistics, ignore_index=True).to_csv(output / 'qerror_summary.csv', index=False)
             report['status'] = ('completed_with_skips' if any(r['status'] == 'skipped' for r in records)
-                                else 'completed_with_partial_results' if any(r['partial'] for r in records)
+                                else 'completed_with_partial_results' if report['partial']
                                 else 'completed')
             write_report(output, report, pd.concat(statistics, ignore_index=True))
         except (Exception, KeyboardInterrupt) as error:

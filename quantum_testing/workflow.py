@@ -145,6 +145,8 @@ def learn(args):
                     matrices.append(validate_matrix(result['adjacency_matrix'], len(manifest['data']['columns'])))
                 manifest['unique_graphs'] = export_matrices(output, matrices)
                 manifest['accepted_trials'] = len(matrices)
+                manifest['matrix_sha256'] = digest(output / 'unique_adjacency_matrix.txt')
+                manifest['trial_matrices_sha256'] = digest(output / 'adjacency_matrix.txt')
                 write_json(output / 'run.json', manifest)
             manifest['status'] = ('completed' if len(matrices) == args.trials else
                                   'completed_with_rejections' if matrices else 'no_valid_graph')
@@ -207,11 +209,12 @@ def evaluate_to_folder(run, output_dir, allow_partial=False):
         if not all(np.isfinite(value) and value >= 0 for value in estimates):
             raise ValueError('Inference returned invalid cardinalities.')
         values.append(estimates)
-    suffix = 'partial_inference' if manifest['status']=='failed' else 'inference'
+    partial = manifest['status'] in ('failed', 'running')
+    suffix = 'partial_inference' if partial else 'inference'
     output = output_dir.resolve() / f'{run.name}_{suffix}_{time_ns()}'
     output.mkdir(parents=True)
-    if manifest['status']=='failed':
-        (output/'PARTIAL.md').write_text(f"Partial results: {manifest['accepted_trials']} accepted trials out of {manifest['trials']} planned. The source experiment failed; only validated accepted graphs were evaluated.\n")
+    if partial:
+        (output/'PARTIAL.md').write_text(f"Partial results: {manifest['accepted_trials']} accepted trials out of {manifest['trials']} planned. Source experiment status: {manifest['status']}; only validated checkpointed accepted graphs were evaluated.\n")
     merged = pd.DataFrame({'query_sql': [sql for sql, _ in queries]})
     for index, estimates in enumerate(values, 1):
         frame = pd.DataFrame({'query_sql': merged['query_sql'], 'estimated_cardinality': estimates})
@@ -224,7 +227,7 @@ def evaluate_to_folder(run, output_dir, allow_partial=False):
         output / 'stable_cardinalities.csv', index=False)
     shutil.copyfile(run / 'unique_adjacency_matrix.txt', output / 'unique_adjacency_matrix.txt')
     write_json(output / 'inference.json', dict(source_run=str(run), dataset=info,
-        source_status=manifest['status'], partial=manifest['status']=='failed',
+        source_status=manifest['status'], partial=partial,
         planned_trials=manifest['trials'], accepted_trials=manifest.get('accepted_trials'),
         unique_graphs=len(matrices), quantum_jobs=0))
     print(f'Cardinalities: {output / "final_queries_cardinality.csv"}')
@@ -235,7 +238,7 @@ def load_returned_run(run, allow_partial=False):
     """Check artifact identity and graph validity before any import writes."""
     run = run.resolve()
     manifest = json.loads((run / 'run.json').read_text())
-    partial = allow_partial and manifest['status']=='failed' and manifest.get('accepted_trials',0)>0
+    partial = allow_partial and manifest['status'] in ('failed', 'running') and manifest.get('accepted_trials',0)>0
     if manifest['status'] not in ('completed', 'completed_with_rejections') and not partial:
         raise ValueError(f"Run is {manifest['status']}; only completed learning runs can be evaluated.")
     info = manifest['data']
