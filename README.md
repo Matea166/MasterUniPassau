@@ -94,7 +94,7 @@ SA/SQA budgets retain their configured values. One QAOA trial permits at most
 `.env` settings.
 
 For **learning-only hardware tests**, use the separate
-[quick start](quantum_testing/QUICKSTART.md). It returns matrices and
+[hardware run guide](quantum_testing/README.md). It returns matrices and
 run metadata for local inference and is not called by the conference runners.
 
 ## IBM Quantum smoke test

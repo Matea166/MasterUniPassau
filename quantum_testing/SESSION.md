@@ -21,7 +21,7 @@ Each experiment supports:
 
 | Setting | Default | Meaning |
 |---|---:|---|
-| `dataset` | required | One of the six dataset IDs in the testing README |
+| `dataset` | required | One of the six dataset IDs in `experiments.json` |
 | `trials` | Existing dataset count | Independent optimization runs; override per entry |
 | `depth` | 1 | QAOA layers p |
 | `maxiter` | 30 | Maximum objective evaluations per trial |
@@ -131,7 +131,7 @@ Return the **whole `session_<id>.zip`**. For cardinalities and a complete compar
 docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate-session --run /workspace/results/quantum_testing/session_<id>.zip
 ```
 
-See the [evaluation instructions](README.md#you-evaluate-a-returned-session-zip) for comparison inputs and outputs. To compute only cardinalities for one experiment, extract the ZIP under `results/quantum_testing/` and evaluate its child folder:
+See the [evaluation instructions](REFERENCE.md#you-evaluate-a-returned-session-zip) for comparison inputs and outputs. To compute only cardinalities for one experiment, extract the ZIP under `results/quantum_testing/` and evaluate its child folder:
 
 ```bash
 docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate --run /workspace/results/quantum_testing/session_<id>/03_nhanes
@@ -139,7 +139,7 @@ docker compose -f quantum_testing/compose.local.yml run --build --rm local evalu
 
 Use `stage --run <child-folder>` in the regular persistent app container to make
 that child's matrices available in the existing previous-matrices menu. Details
-are in the testing README. Neither local evaluation nor staging submits QPU jobs.
+are in [REFERENCE.md](REFERENCE.md#optional-use-the-existing-interactive-end-to-end-tools). Neither local evaluation nor staging submits QPU jobs.
 A child with status `failed` or `no_valid_graph` is preserved for inspection and
 cannot be automatically imported as a successful experiment. Explicit partial
 evaluation of previously accepted graphs is described below.
