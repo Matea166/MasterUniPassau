@@ -131,15 +131,15 @@ Return the **whole `session_<id>.zip`**. For cardinalities and a complete compar
 docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate-session --run /workspace/results/quantum_testing/session_<id>.zip
 ```
 
-See the [evaluation instructions](REFERENCE.md#you-evaluate-a-returned-session-zip) for comparison inputs and outputs. To compute only cardinalities for one experiment, extract the ZIP under `results/quantum_testing/` and evaluate its child folder:
+The command uses completed SA/SQA and PostgreSQL/Chow–Liu results from `results/<dataset>/`. Their frozen inputs must match the returned session. Use `--baseline-results <folder>` for another comparison-results location. It creates a separate HTML/CSV report and preserves the original results.
+
+To compute only cardinalities for one experiment, extract the ZIP under `results/quantum_testing/` and evaluate its child folder:
 
 ```bash
 docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate --run /workspace/results/quantum_testing/session_<id>/03_nhanes
 ```
 
-Use `stage --run <child-folder>` in the regular persistent app container to make
-that child's matrices available in the existing previous-matrices menu. Details
-are in [REFERENCE.md](REFERENCE.md#optional-use-the-existing-interactive-end-to-end-tools). Neither local evaluation nor staging submits QPU jobs.
+Local evaluation submits no QPU jobs.
 A child with status `failed` or `no_valid_graph` is preserved for inspection and
 cannot be automatically imported as a successful experiment. Explicit partial
 evaluation of previously accepted graphs is described below.
