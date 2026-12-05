@@ -208,7 +208,7 @@ Missing bundles are prepared once with the existing generators/converters;
 existing bundles are verified and reused. The CSV, solver TXT, encoding, workload
 and SHA-256 manifest persist outside Docker containers. The regular pipeline
 stages those same bytes for learning, probability fitting and database import.
-See [prepare once and share with the professor](datasets/README.md).
+See [frozen dataset preparation](datasets/README.md).
 
 Open `results/index.html` after a run. It contains estimates, clamped q-error
 summaries and comparison charts, with CSV downloads. Logs and per-structure
@@ -224,9 +224,10 @@ Saved PostgreSQL measurements and input hashes are in [reference_results/](refer
 docker compose run --build --rm --no-deps app python -m unittest discover -s tests -v
 ```
 
-The expanded workflow is awaiting full end-to-end validation. IBM hardware
-execution has not been tested. SA, SQA and QAOA are stochastic, so structures
-and estimates can vary between runs.
+SA/SQA pipelines have been run on all six frozen dataset configurations. The
+returned-session evaluation has been checked with offline fixtures; IBM hardware
+execution has not been tested. SA, SQA and QAOA are stochastic, so structures and
+estimates can vary between runs.
 
 ## Licence and sources
 

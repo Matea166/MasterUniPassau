@@ -38,7 +38,7 @@ at the existing pipeline CSV/TXT paths, and imports those CSVs into PostgreSQL.
 Individual dataset experiment scripts do the same. Each full experiment records
 its frozen input manifest in `results/<dataset-id>/inputs.json`.
 
-The professor's `learn` and `session --plan` commands snapshot these same verified
+The quantum-testing `learn` and `session --plan` commands snapshot these same verified
 bundles into their return folders. Each contains `prepared_manifest.json` and its
 hash in `run.json`. `session --prepared` uses the snapshots and saved QUBOs already
 inside that session folder. It does not require the original cache or generate
@@ -46,16 +46,13 @@ new observations. Local `evaluate` verifies and uses the returned snapshots.
 
 ## Share and preserve
 
-Copy the complete `datasets/prepared/` directory to the same location in your
-professor's clone **before** preparing his session. Alternatively, prepare his
-complete session locally and send that session folder; its snapshots and QUBOs
-are self-contained. Keep the original bundles with the experiment archive.
-The frozen bundles are repository inputs intended to be committed with the code.
-Once committed and pushed, a clone carries the exact observations and manifests.
-Runtime lock files and staging directories are ignored. Git attributes disable
-line-ending conversion for frozen inputs and their CSV/workload sources so
-checksums remain identical across Windows, macOS and Linux. Until that commit is
-shared, transfer the prepared directory or its archive explicitly.
+All six frozen bundles are committed in this branch, so a clone includes the
+exact observations and manifests. A prepared session folder also contains its
+own input snapshots and QUBOs and can be transferred for hardware execution.
+Keep the original bundles with the experiment archive. Runtime lock files and
+staging directories are ignored. Git attributes disable line-ending conversion
+for frozen inputs and their CSV/workload sources so checksums remain identical
+across Windows, macOS and Linux.
 
 Do not regenerate data while collecting results for the same experiment. To
 intentionally start a new input version after reviewing changes, archive the old

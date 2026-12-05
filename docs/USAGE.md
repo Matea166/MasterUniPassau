@@ -23,7 +23,8 @@ workflow check:
 To keep the volume, prefix the Unix command with `FRESH=0`, or set
 `$env:FRESH=0` in PowerShell. The experiment tables are reloaded in either case.
 
-The application image contains the code; only `results/` is shared with the host.
+The application image contains the code; `results/` and `datasets/prepared/` are
+shared with the host.
 Host edits do not affect a running experiment. Rebuild and recreate the app with
 `docker compose -f docker-compose.yml -f docker-compose.hardware.yml up -d --build`
 before running changed code.
@@ -74,7 +75,8 @@ QAOA uses the shared structure-learning QUBO. The default IBM mode runs every
 objective evaluation and the final sampling circuit on the selected IBM QPU.
 Classical COBYLA proposes the next angles from the measured mean QUBO energy.
 The parameterized circuit is compiled once and reused throughout each trial.
-IBM mode does not create an Aer simulator or train parameters locally.
+IBM mode does not create an Aer simulator. COBYLA runs classically; the QPU
+provides the measurements used to evaluate its proposed angles.
 
 After dataset preparation, preview a run without authentication or submission:
 
@@ -448,8 +450,9 @@ docker compose run --build --rm --no-deps app python -m unittest discover -s tes
 The suite checks mixed-domain scores, grouping, SQL/model row alignment, reporting
 and workflow failures. Copied upstream tests in `bnsl/tldks_2020/tests/` target the
 older `phd` package and are separate. QAOA tests use local Aer and mocked IBM
-responses; they do not submit hardware jobs. IBM hardware execution and full
-end-to-end validation of the expanded workflow are pending.
+responses; they do not submit hardware jobs. SA/SQA pipelines have been run on
+all six frozen dataset configurations, and returned-session evaluation has been
+checked with offline fixtures. IBM hardware execution remains untested.
 
 ## Licence
 
