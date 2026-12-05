@@ -18,6 +18,7 @@ All settings below are configurable per dataset in `quantum_testing/experiments.
 - `shots`: number of times the circuit is run and measured to evaluate each set of angles during optimization, default **1,024**.
 - `final_shots`: number of times the circuit is run and measured using the optimized angles to sample candidate solutions, default **1,024**.
 - `trials`: number of complete QAOA runs; the default values are shown below.
+- `seed`: fixed across trials, default **42**.
 
 Default settings:
 

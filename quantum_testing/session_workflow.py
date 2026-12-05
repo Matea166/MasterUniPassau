@@ -198,7 +198,7 @@ def run_session(args):
             for folder, manifest, config, Q in items:
                 manifest['compiled_trials'] = []
                 for trial in range(1, config['trials'] + 1):
-                    seed = config['seed'] + trial - 1
+                    seed = config['seed']
                     circuit, angles, scale, offset = qaoa_solver.build_circuit(Q, config['depth'])
                     compiled, info = qaoa_solver.compile_ibm(circuit, backend, seed)
                     circuit_file = folder / f'trial_{trial}_compiled.qpy'
@@ -224,7 +224,7 @@ def run_session(args):
                 current = folder, manifest
                 print(f"{folder.name}: QPU trial {trial}/{config['trials']}", file=console, flush=True)
                 manifest.update(status='running', session_id=plan['session_id'], ibm_backend=backend.name)
-                record = dict(trial=trial, seed=config['seed'] + trial - 1,
+                record = dict(trial=trial, seed=config['seed'],
                               file=f'trial_{trial}.json', status='running', session_id=plan['session_id'])
                 manifest['trial_results'].append(record)
                 write_json(folder / 'run.json', manifest)

@@ -93,7 +93,7 @@ if [ "$mode" = "Run solver now" ]; then
             qaoa_output="${QAOA_RESULTS_DIR:-../results/qaoa/${dataset_name}_${executions}_${reads}_${timestamp}}"
             solver_args=(--shots "${QAOA_SHOTS:-$reads}" --reps "${QAOA_REPS:-1}"
                          --final-shots "${QAOA_FINAL_SHOTS:-${QAOA_SHOTS:-$reads}}"
-                         --seed "$(( ${QAOA_SEED:-42} + i - 1 ))"
+                         --seed "${QAOA_SEED:-42}"
                          --qaoa-backend "${QAOA_BACKEND:-ibm}"
                          --qaoa-output "$qaoa_output/trial_${i}.json")
             if [ -n "${QAOA_MAXITER:-}" ]; then

@@ -120,7 +120,7 @@ def learn(args):
                     raise ValueError('IBM API key file is empty.')
             for trial in range(1, args.trials + 1):
                 result_path = output / f'trial_{trial}.json'
-                record = dict(trial=trial, seed=args.seed + trial - 1, file=result_path.name, status='running')
+                record = dict(trial=trial, seed=args.seed, file=result_path.name, status='running')
                 manifest['trial_results'].append(record)
                 write_json(output / 'run.json', manifest)
                 print(f'IBM QPU trial {trial}/{args.trials}', flush=True)

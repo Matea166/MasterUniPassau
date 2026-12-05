@@ -93,6 +93,9 @@ class QuantumHandoffTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(manifest['status'], 'completed')
         self.assertEqual(manifest['accepted_trials'], 2)
+        self.assertEqual([trial['seed'] for trial in manifest['trial_results']], [42, 42])
+        for trial in manifest['trial_results']:
+            self.assertEqual(json.loads((run / trial['file']).read_text())['seed'], 42)
         self.assertEqual(manifest['unique_graphs'], 1)
         self.assertEqual(manifest['data']['columns'], ['age_group','BMXBMI','RIAGENDR','DIQ010'])
         self.assertEqual(manifest['data']['rows'], 2278)
@@ -446,9 +449,12 @@ class QuantumHandoffTests(unittest.TestCase):
             manifest, matrices=workflow.load_returned_run(folder)
             self.assertEqual(manifest['accepted_trials'],count)
             self.assertEqual(manifest['session_id'],'shared-session-77')
+            self.assertEqual([trial['seed'] for trial in manifest['compiled_trials']], [42] * count)
             self.assertEqual(len(matrices),1)
             for record in manifest['trial_results']:
                 result=json.loads((folder/record['file']).read_text())
+                self.assertEqual(record['seed'], 42)
+                self.assertEqual(result['seed'], 42)
                 self.assertEqual(result['session_id'],'shared-session-77')
                 self.assertEqual(result['parameter_training'],'IBM QPU sampling')
                 self.assertIsNone(result['aer_noise'])

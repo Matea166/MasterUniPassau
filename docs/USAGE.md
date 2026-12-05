@@ -129,7 +129,7 @@ still includes QAOA. Set both `QAOA_TRIALS` and `QAOA_READS` to override inherit
 budgets. Explicit nonempty runtime QAOA settings take precedence over dataset defaults. For QAOA,
 reads supply training and final shots unless `QAOA_SHOTS` or `QAOA_FINAL_SHOTS`
 override them. Further environment options are `QAOA_REPS`, `QAOA_MAXITER`,
-`QAOA_BACKEND` and `QAOA_SEED`. Trial seeds start at 42 and increase by one.
+`QAOA_BACKEND` and `QAOA_SEED`. Every trial uses the same seed, default 42.
 For the complete pipeline, use `docker-compose.hardware.yml` with the regular
 Compose file as shown below. It mounts the IBM key and forwards the settings to
 the regular experiment container.
