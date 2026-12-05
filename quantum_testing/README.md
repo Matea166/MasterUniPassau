@@ -1,5 +1,7 @@
 # Optional quantum hardware tests
 
+Start with the [quick start](QUICKSTART.md) to run all six frozen dataset configurations.
+
 This folder is an optional handoff for hardware testing. The conference runners
 never import or call it. It uses the existing QUBO/scoring, QAOA solver and
 cardinality estimators without changing their implementations. NHANES retains
@@ -131,6 +133,20 @@ not accepted by the local importer. For a shared-session experiment that fails a
 the inference output as partial; see [session logging](SESSION.md#logs-and-what-to-return).
 A run can finish without a valid graph on
 noisy hardware; this is not silently replaced with a classical result.
+
+## You: evaluate a returned session ZIP
+
+For a complete local comparison, place the returned ZIP in `results/quantum_testing/` and run:
+
+```bash
+docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate-session --run /workspace/results/quantum_testing/session_<id>.zip
+```
+
+An extracted session folder is also accepted. The command evaluates every completed experiment with accepted graphs, fits probabilities with the production estimators, and reuses the existing stable aggregation and q-error functions. It reads completed SA/SQA estimates and PostgreSQL/Chow–Liu measurements from `results/<dataset>/`; use `--baseline-results /workspace/results/<other-root>` if those folders are elsewhere under the mounted results directory. Missing comparisons, changed frozen inputs/encoding, unfinished measurements or mismatched queries stop the import before any report is written. It never reruns learning, IBM or PostgreSQL.
+
+A new evaluation folder contains `index.html`, combined and per-experiment `cardinality_estimates.csv` and `qerror_summary.csv`, input/settings provenance, and a copy of the returned session. The original ZIP and comparison results remain unchanged. The report includes the existing median, maximum and p95 q-errors and exact-estimate percentages. `Tree baseline` denotes Chow–Liu.
+
+Completed experiments from a failed session can be evaluated. Other experiments are explicitly listed as skipped. Add `--allow-partial` only to include accepted graphs from a failed experiment; all resulting tables and inference files label them as partial. A preparation preview cannot be evaluated. For a fresh clone, restore the completed classical comparison results before using this command; they are generated artifacts, not committed inputs.
 
 ## You: evaluate returned graphs locally
 

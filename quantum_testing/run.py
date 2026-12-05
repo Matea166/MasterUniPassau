@@ -29,7 +29,7 @@ def main():
     source = session.add_mutually_exclusive_group(required=True)
     source.add_argument('--plan', type=Path, help='JSON experiment list to prepare before session creation')
     source.add_argument('--prepared', type=Path, help='Previously prepared session folder')
-    session.add_argument('--max-time', type=int, default=3600, help='Requested maximum session duration in seconds')
+    session.add_argument('--max-time', type=int, default=28800, help='Requested maximum session duration in seconds (default: 28800, 8 hours)')
     session.add_argument('--ibm-backend', default=os.environ.get('IBM_BACKEND') or None)
     session.add_argument('--ibm-instance', default=os.environ.get('IBM_INSTANCE') or None)
     session.add_argument('--ibm-api-key-file', type=Path, default=secret if secret.is_file() else None)
@@ -39,9 +39,18 @@ def main():
     infer.add_argument('--run', type=Path, required=True, help='Extracted run folder containing run.json')
     infer.add_argument('--allow-partial', action='store_true', help='Evaluate accepted graphs from a failed run; label output as partial')
     infer.add_argument('--output-dir', type=Path, default=ROOT / 'results/quantum_testing')
+    compare = commands.add_parser('evaluate-session', help='Returned session ZIP/folder -> cardinalities, q-errors and comparison report')
+    compare.add_argument('--run', type=Path, required=True, help='Returned session ZIP or extracted session folder')
+    compare.add_argument('--baseline-results', type=Path, default=ROOT / 'results', help='Existing SA/SQA and PostgreSQL/Chow–Liu result directories')
+    compare.add_argument('--output-dir', type=Path, default=ROOT / 'results/quantum_testing')
+    compare.add_argument('--allow-partial', action='store_true', help='Include accepted trials from failed experiments, labelled partial')
     install = commands.add_parser('stage', help='Import a returned run into the existing previous-matrices menu')
     install.add_argument('--run', type=Path, required=True)
     args = parser.parse_args()
+    if args.command == 'evaluate-session':
+        from quantum_testing.evaluation import evaluate_session
+        evaluate_session(args.run, args.baseline_results, args.output_dir, allow_partial=args.allow_partial)
+        return 0
     if args.command == 'session':
         if args.max_time < 1:
             parser.error('Session max-time must be positive.')

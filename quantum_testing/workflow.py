@@ -179,6 +179,11 @@ def learn(args):
 
 
 def evaluate(run, output_dir, allow_partial=False):
+    evaluate_to_folder(run, output_dir, allow_partial=allow_partial)
+    return 0
+
+
+def evaluate_to_folder(run, output_dir, allow_partial=False):
     """Reuse the production estimators, never a solver or quantum service."""
     import numpy as np
     import pandas as pd
@@ -223,7 +228,7 @@ def evaluate(run, output_dir, allow_partial=False):
         planned_trials=manifest['trials'], accepted_trials=manifest.get('accepted_trials'),
         unique_graphs=len(matrices), quantum_jobs=0))
     print(f'Cardinalities: {output / "final_queries_cardinality.csv"}')
-    return 0
+    return output
 
 
 def load_returned_run(run, allow_partial=False):

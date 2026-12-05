@@ -11,10 +11,10 @@ angles from those measurements. There is no Aer option or simulator fallback.
 
 ## 1. Choose the experiments
 
-Edit `quantum_testing/experiments.example.json`, or copy it to another path in the
-repository before building. It initially contains WetGrass 100, WetGrass 10,000 and NHANES with
-their existing dataset trial counts (30, 20 and 10), depth 1, 30 evaluations, and
-1,024 training/final shots. At most 1,860 IBM jobs run in that example, all
+Edit `quantum_testing/experiments.json`, or copy it to another path in the
+repository before building. It contains all six dataset configurations with
+their existing trial counts (30, 20, 10, 30, 20 and 5), depth 1, 30 evaluations,
+and 1,024 training/final shots. At most 3,565 IBM jobs run in the full plan, all
 through the same session. Set `"trials": 1` in each entry for a small hardware check.
 
 Each experiment supports:
@@ -50,7 +50,7 @@ See [shared dataset instructions](../datasets/README.md).
 From the repository root:
 
 ```bash
-docker compose -f quantum_testing/compose.local.yml run --build --rm local session --plan quantum_testing/experiments.example.json --dry-run
+docker compose -f quantum_testing/compose.local.yml run --build --rm local session --plan quantum_testing/experiments.json --dry-run
 ```
 
 The command snapshots every dataset and workload and computes **each QUBO once**.
@@ -70,13 +70,13 @@ The professor's instance must support sessions. Replace `<id>` with the actual
 prepared folder ID:
 
 ```bash
-docker compose --env-file .env -f quantum_testing/compose.yml run --build --rm session --prepared /workspace/results/quantum_testing/session_<id> --max-time 3600
+docker compose --env-file .env -f quantum_testing/compose.yml run --build --rm session --prepared /workspace/results/quantum_testing/session_<id> --max-time 28800
 ```
 
 Alternatively, one command can prepare and execute the source plan:
 
 ```bash
-docker compose --env-file .env -f quantum_testing/compose.yml run --build --rm session --plan quantum_testing/experiments.example.json --max-time 3600
+docker compose --env-file .env -f quantum_testing/compose.yml run --build --rm session --plan quantum_testing/experiments.json --max-time 28800
 ```
 
 The order of work is:
@@ -93,7 +93,7 @@ Step 3 translates circuits into supported gates. It does not optimize their QAOA
 angles; those are optimized using QPU measurements in step 5. Dataset generation,
 QUBO construction and transpilation do not consume an active session.
 
-`--max-time` is the requested maximum session duration in seconds (default 3600),
+`--max-time` is the requested maximum session duration in seconds (default 28800, or 8 hours),
 not a reserved number of QPU execution seconds. IBM enforces the instance's
 allowed duration and inactivity timeout. Session priority starts with execution
 of its first job; subsequent jobs use the same session while it remains active.
@@ -125,8 +125,13 @@ manual rerun. Recovery/resume of interrupted optimizer state is not implemented.
 Invalid selected graph samples are preserved and excluded, and scheduled trials
 continue within the same session. No graph is repaired or replaced.
 
-Return the **whole `session_<id>.zip`** to the local cardinality-estimation user.
-Extract it under `results/quantum_testing/`. Evaluate each completed child folder:
+Return the **whole `session_<id>.zip`**. For cardinalities and a complete comparison report against existing frozen-input SA/SQA, PostgreSQL and Chow–Liu results:
+
+```bash
+docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate-session --run /workspace/results/quantum_testing/session_<id>.zip
+```
+
+See the [evaluation instructions](README.md#you-evaluate-a-returned-session-zip) for comparison inputs and outputs. To compute only cardinalities for one experiment, extract the ZIP under `results/quantum_testing/` and evaluate its child folder:
 
 ```bash
 docker compose -f quantum_testing/compose.local.yml run --build --rm local evaluate --run /workspace/results/quantum_testing/session_<id>/03_nhanes

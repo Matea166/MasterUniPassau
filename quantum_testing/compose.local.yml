@@ -12,5 +12,5 @@ services:
       OPENBLAS_NUM_THREADS: "1"
     network_mode: none
     volumes:
-      - ../results/quantum_testing:/workspace/results/quantum_testing
+      - ../results:/workspace/results
       - ../datasets/prepared:/workspace/datasets/prepared

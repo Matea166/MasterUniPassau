@@ -45,6 +45,46 @@ class QuantumHandoffTests(unittest.TestCase):
         bits = [0] * 12 + [0, 1] * 4 + [1] * 6
         return {''.join(map(str,bits[::-1])): shots}, dict(backend='mock', job_id='mock-job')
 
+    def saved_comparison_results(self, run):
+        """Known comparison errors around the real NHANES workload and observations."""
+        folder = self.root / 'baselines' / 'nhanes'
+        (folder / 'estimates').mkdir(parents=True)
+        shutil.copyfile(run / 'prepared_manifest.json', folder / 'inputs.json')
+        workload = list(csv.DictReader((run / 'workload.csv').open()))
+        recorded = json.loads((workflow.ROOT / 'reference_results/nhanes_postgres.json').read_text())
+        actual = {row['query_id']: row['true_cardinality'] for row in recorded['results']}
+        with (folder / 'chowliu_pg_final.csv').open('w', newline='') as handle:
+            writer = csv.DictWriter(handle, fieldnames=['query_sql', 'true_cardinality', 'bn_est_cardinality', 'pg_est_cardinality'])
+            writer.writeheader()
+            for query in workload:
+                count = actual[query['query_id']]
+                writer.writerow(dict(query_sql=query['sql'], true_cardinality=count,
+                                     bn_est_cardinality=count * 4, pg_est_cardinality=count * 5))
+        (folder / 'configurations.csv').write_text('solver,trials,reads\nSA,10,100\nSQA,10,100\n')
+        for solver, multiple in [('SA', 2), ('SQA', 3)]:
+            with (folder / f'estimates/estimates_{solver}_T10_R100.csv').open('w', newline='') as handle:
+                writer = csv.DictWriter(handle, fieldnames=['query_sql', 'Graph_1.png'])
+                writer.writeheader()
+                for query in workload:
+                    writer.writerow({'query_sql': query['sql'], 'Graph_1.png': actual[query['query_id']] * multiple})
+        return folder.parent
+
+    def returned_session(self, run, failed_child=False):
+        folder = self.root / 'returned_session'
+        folder.mkdir()
+        shutil.copytree(run, folder / '01_nhanes')
+        entries = [dict(folder='01_nhanes')]
+        if failed_child:
+            child = folder / '02_nhanes'
+            shutil.copytree(run, child)
+            manifest = json.loads((child / 'run.json').read_text())
+            manifest['status'] = 'failed'
+            workflow.write_json(child / 'run.json', manifest)
+            entries.append(dict(folder='02_nhanes'))
+        workflow.write_json(folder / 'session.json', dict(status='failed' if failed_child else 'completed',
+            session_id='returned-hardware-session', experiments=entries))
+        return folder
+
     def test_returned_graphs_feed_existing_estimator_without_quantum_execution(self):
         code, run, manifest = self.execute(self.valid_sample)
         self.assertEqual(code, 0)
@@ -94,6 +134,96 @@ class QuantumHandoffTests(unittest.TestCase):
                         self.assertFalse((self.root / 'rejected').exists())
                     finally:
                         path.write_bytes(original)
+
+        # The public command finishes the ZIP -> estimates -> five-method report workflow.
+        from quantum_testing import run as cli
+        baselines = self.saved_comparison_results(run)
+        session = self.returned_session(run)
+        archive = Path(shutil.make_archive(str(session), 'zip', session.parent, session.name))
+        unchanged = {p: p.read_bytes() for p in baselines.rglob('*') if p.is_file()}
+        unchanged[archive] = archive.read_bytes()
+        output = self.root / 'comparison'
+        with patch('sys.argv', ['run.py', 'evaluate-session', '--run', str(archive),
+                               '--baseline-results', str(baselines), '--output-dir', str(output)]), \
+             patch.object(qaoa_solver, 'solve', side_effect=AssertionError('No learning during evaluation')), \
+             patch('qiskit_ibm_runtime.QiskitRuntimeService', side_effect=AssertionError('No IBM access')), \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(), 0)
+        report = next(output.iterdir())
+        queries = list(csv.DictReader((report / 'cardinality_estimates.csv').open()))
+        self.assertEqual(len(queries), 20)
+        first = next(row for row in queries if row['query_id'] == 'Q01')
+        self.assertEqual(float(first['true_cardinality']), 2199)
+        for method, error in [('sa', 2), ('sqa', 3), ('tree', 4), ('postgresql', 5), ('qaoa', 1)]:
+            self.assertAlmostEqual(float(first[method + '_qerror']), error)
+        summary = list(csv.DictReader((report / 'qerror_summary.csv').open()))
+        self.assertEqual({row['estimator'] for row in summary},
+                         {'SA stable', 'SQA stable', 'QAOA stable', 'Tree baseline', 'PostgreSQL'})
+        self.assertEqual(json.loads((report / 'evaluation.json').read_text())['status'], 'completed')
+        self.assertIn('Query comparison', (report / 'index.html').read_text())
+        for path, content in unchanged.items():
+            self.assertEqual(path.read_bytes(), content)
+        self.assertTrue((report / 'returned_session/01_nhanes/dataset.csv').is_file())
+
+    def test_session_comparison_rejects_mismatched_inputs_and_queries_before_writes(self):
+        from quantum_testing.evaluation import evaluate_session
+        _, run, _ = self.execute(self.valid_sample)
+        baselines = self.saved_comparison_results(run)
+        session = self.returned_session(run)
+        for failure in ('inputs', 'queries'):
+            with self.subTest(failure=failure):
+                path = baselines / 'nhanes' / ('inputs.json' if failure == 'inputs' else 'chowliu_pg_final.csv')
+                original = path.read_bytes()
+                if failure == 'inputs':
+                    data = json.loads(original)
+                    data['data']['files_sha256']['dataset.csv'] = 'different-observations'
+                    workflow.write_json(path, data)
+                else:
+                    path.write_text('\n'.join(original.decode().splitlines()[:-1]) + '\n')
+                rejected = self.root / ('rejected_' + failure)
+                altered = path.read_bytes()
+                try:
+                    with self.assertRaisesRegex(ValueError, 'input mismatch|Query mismatch'):
+                        evaluate_session(session, baselines, rejected)
+                    self.assertFalse(rejected.exists())
+                    self.assertEqual(path.read_bytes(), altered)
+                finally:
+                    path.write_bytes(original)
+
+        with self.assertRaisesRegex(ValueError, 'outside the returned session'):
+            evaluate_session(session, baselines, session / 'reports')
+        self.assertFalse((session / 'reports').exists())
+
+    def test_session_comparison_labels_skipped_and_explicit_partial_experiments(self):
+        from quantum_testing.evaluation import evaluate_session
+        _, run, _ = self.execute(self.valid_sample)
+        baselines = self.saved_comparison_results(run)
+        session = self.returned_session(run, failed_child=True)
+        with redirect_stdout(io.StringIO()):
+            report = evaluate_session(session, baselines, self.root / 'comparison')
+        result = json.loads((report / 'evaluation.json').read_text())
+        self.assertEqual(result['status'], 'completed_with_skips')
+        self.assertEqual(result['source_session_status'], 'failed')
+        self.assertEqual([row['status'] for row in result['experiments']], ['compared', 'skipped'])
+        self.assertFalse((report / '02_nhanes').exists())
+        with redirect_stdout(io.StringIO()):
+            report = evaluate_session(session, baselines, self.root / 'partial', allow_partial=True)
+        result = json.loads((report / 'evaluation.json').read_text())
+        self.assertEqual(result['status'], 'completed_with_partial_results')
+        self.assertEqual([row['partial'] for row in result['experiments']], [False, True])
+        summary = list(csv.DictReader((report / 'qerror_summary.csv').open()))
+        self.assertEqual(len(summary), 10)
+        self.assertEqual({row['experiment'] for row in summary}, {'01_nhanes', '02_nhanes'})
+        self.assertTrue((report / result['experiments'][1]['inference_folder'] / 'PARTIAL.md').is_file())
+
+    def test_return_zip_rejects_paths_outside_the_session(self):
+        from quantum_testing.evaluation import evaluate_session
+        archive = self.root / 'unsafe.zip'
+        with ZipFile(archive, 'w') as bundle:
+            bundle.writestr('../outside.txt', 'must not be extracted')
+        with self.assertRaisesRegex(ValueError, 'Unsafe'):
+            evaluate_session(archive, self.root / 'baselines', self.root / 'reports')
+        self.assertFalse((self.root / 'reports').exists())
 
     def test_rejected_sample_is_preserved_and_not_exported(self):
         def invalid(circuit,sampler,shots,metadata,submitted):

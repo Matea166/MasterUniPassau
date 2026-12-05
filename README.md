@@ -93,8 +93,8 @@ SA/SQA budgets retain their configured values. One QAOA trial permits at most
 31 IBM jobs at the default evaluation budget. Recreate the app after changing
 `.env` settings.
 
-For the professor's **learning-only hardware tests**, use the separate
-[optional testing workflow](quantum_testing/README.md). It returns matrices and
+For **learning-only hardware tests**, use the separate
+[quick start](quantum_testing/QUICKSTART.md). It returns matrices and
 run metadata for local inference and is not called by the conference runners.
 
 ## IBM Quantum smoke test
