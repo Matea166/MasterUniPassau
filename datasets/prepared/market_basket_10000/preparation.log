@@ -1,5 +1,5 @@
 Successfully generated 10000 rows based on the textbook templates!
-Saved to: /workspace/datasets/prepared/.market_basket_10000_1nl4t1vg/new/dataset.csv
+Saved to: /workspace/datasets/prepared/.market_basket_10000_ltwl7bfz/new/dataset.csv
 
 First 5 rows of the generated dataset:
    Beer  Bread  Cola  Diapers  Eggs  Milk
@@ -17,5 +17,5 @@ Diapers    0.7953
 Eggs       0.2016
 Milk       0.7984
 dtype: float64
-Loaded 10000 rows from /workspace/datasets/prepared/.market_basket_10000_1nl4t1vg/new/dataset.csv
-Success! Formatted data saved to /workspace/datasets/prepared/.market_basket_10000_1nl4t1vg/new/solver_input.txt
+Loaded 10000 rows from /workspace/datasets/prepared/.market_basket_10000_ltwl7bfz/new/dataset.csv
+Success! Formatted data saved to /workspace/datasets/prepared/.market_basket_10000_ltwl7bfz/new/solver_input.txt

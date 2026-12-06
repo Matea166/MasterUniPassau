@@ -2,7 +2,7 @@
   "dataset": "bnsl/datasets/data/DataMining_MarketBasket_100.csv",
   "dataset_sha256": "6e81563f3640a0cc0cd2a01814c5996f852ebcd5d3dd12247ec17bd07eaeb6c7",
   "workload": "workloads/market_basket.csv",
-  "workload_sha256": "b3321da1956eb23df5de5a1bdef7c3245ad178171a623ee4c9bdb1fb9ec9818c",
+  "workload_sha256": "7c6c8c84f612d01a3f2e16c07b1f35030214d442cf9d626865e556b19374b909",
   "database": "market_basket",
   "table": "public.transactions",
   "measurement_table": "pg_temp.transactions",
@@ -21,8 +21,7 @@
   "extended_statistics_objects": 0,
   "analyze": "ANALYZE pg_temp.transactions;",
   "explain_options": "ANALYZE, FORMAT JSON, TIMING OFF",
-  "selected_at_utc": "2026-11-09T23:36:33.671376+00:00",
-  "measured_at_utc": "2026-11-09T23:37:11.082804+00:00",
+  "measured_at_utc": "2026-12-06T13:03:10.382289+00:00",
   "results": [
     {
       "query_id": "Q01",
@@ -121,8 +120,8 @@
     },
     {
       "query_id": "Q20",
-      "postgres_estimate": 17,
-      "true_cardinality": 0
+      "postgres_estimate": 62,
+      "true_cardinality": 79
     }
   ]
 }

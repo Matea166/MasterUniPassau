@@ -18,4 +18,4 @@ Q16,SELECT * FROM transactions WHERE Cola = 0 AND Milk = 1;,Milk added to Q10.
 Q17,SELECT * FROM transactions WHERE Bread = 1 AND Milk = 1;,Milk added to Q01.
 Q18,SELECT * FROM transactions WHERE Bread = 1 AND Diapers = 1;,Diapers added to Q01.
 Q19,SELECT * FROM transactions WHERE Beer = 1 AND Bread = 1 AND Milk = 1;,Bread added to Q15.
-Q20,SELECT * FROM transactions WHERE Eggs = 1 AND Milk = 1;,Zero-result eggs/milk combination.
+Q20,SELECT * FROM transactions WHERE Eggs = 0 AND Milk = 1;,Observed milk purchases without eggs.

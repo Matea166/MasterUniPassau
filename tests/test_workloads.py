@@ -66,16 +66,16 @@ class WorkloadTests(unittest.TestCase):
             with self.subTest(sql=sql), self.assertRaises(ValueError):
                 query_filters(sql, dataset, raw, modeled)
 
-    def test_zero_result_combination_is_kept(self):
-        raw = pd.DataFrame({"Beer": [0, 1], "Bread": [1, 0], "Cola": [0, 1],
-                            "Diapers": [1, 0], "Eggs": [0, 1], "Milk": [1, 0]})
-        queries = load_queries("market_basket", raw, raw)
-        sql, filters = queries[-1]
-        self.assertEqual(filters, {"Eggs": 1, "Milk": 1})
-        mask = pd.Series(True, index=raw.index)
-        for column, value in filters.items():
-            mask &= raw[column].eq(value)
-        self.assertEqual(int(mask.sum()), 0)
+    def test_market_basket_workloads_have_only_nonempty_results(self):
+        root = Path(__file__).resolve().parents[1]
+        for size in [100, 10000]:
+            raw = pd.read_csv(root / f"datasets/prepared/market_basket_{size}/dataset.csv")
+            queries = load_queries("market_basket", raw, raw)
+            with self.subTest(size=size), sqlite3.connect(":memory:") as connection:
+                raw.to_sql("transactions", connection, index=False)
+                for sql, _ in queries:
+                    count = connection.execute(sql.replace("SELECT *", "SELECT COUNT(*)")).fetchone()[0]
+                    self.assertGreater(count, 0, sql)
 
     def test_misaligned_encoding_is_rejected(self):
         dataset, raw, modeled = self.representations()[0]

@@ -54,6 +54,10 @@ staging directories are ignored. Git attributes disable line-ending conversion
 for frozen inputs and their CSV/workload sources so checksums remain identical
 across Windows, macOS and Linux.
 
+The current workloads contain only non-empty selection results. If a workload is
+revised, prepare a new hardware session: previously prepared session folders retain
+their original workload snapshots and cannot be mixed with revised comparisons.
+
 Do not regenerate data while collecting results for the same experiment. To
 intentionally start a new input version after reviewing changes, archive the old
 bundle first, then explicitly rebuild the selected dataset:

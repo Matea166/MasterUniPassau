@@ -198,7 +198,8 @@ your computer remains unencrypted; keep its permissions restricted.
 | Market Basket | 100 and 10,000 | 6 |
 | TPC-DS `store_sales` sample | 10,000 | 8 |
 
-Each dataset has [20 queries](workloads/). WetGrass and Market Basket are generated
+Each dataset has [20 queries](workloads/), all with non-empty results on its frozen
+relation. WetGrass and Market Basket are generated
 with fixed settings; NHANES and TPC-DS CSVs are included. No dataset download is
 needed for a normal run. The TPC-DS experiment uses a research sample and custom
 queries; it is not an official TPC-DS benchmark result.
